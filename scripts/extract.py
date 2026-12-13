@@ -132,6 +132,13 @@ for r in range(20, 25):
     z = str(cell(f"B{r}")).zfill(5)
     zips[z] = {"above": num(cell(f"C{r}")), "below": num(cell(f"D{r}"))}
 
+# Site default: above-grade condo prices raised $100/nsf over the workbook (Raffi, 12/13/2026).
+# The workbook's own prices are kept for the test suite.
+WORKBOOK_ZIPS = {z: dict(v) for z, v in zips.items()}
+ABOVE_ADJ = 100
+for z in zips:
+    zips[z]["above"] += ABOVE_ADJ
+
 include = {}
 class_notes = {}
 for r in range(56, 133):
@@ -213,7 +220,7 @@ print("defaults written")
 
 # ---------------------------------------------------------------- expected results
 sv = wb_v["Summary"]
-expected = {"summary": {}, "zip": {}, "lot": {}, "sens": {}}
+expected = {"summary": {}, "zip": {}, "lot": {}, "sens": {}, "workbookZips": WORKBOOK_ZIPS}
 labels = {
     5: "included", 6: "viableCur", 7: "viableProp", 8: "lost", 9: "gained",
     12: "unitsLost", 13: "unitsLostPropEnvelope", 14: "unitsGained",
