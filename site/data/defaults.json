@@ -71,7 +71,7 @@
   "bmSmall": 15,
   "projSmall": 9,
   "bmLarge": 24,
-  "projLarge": 10,
+  "projLarge": 20,
   "sellMonths": 6
  },
  "zips": {
@@ -474,7 +474,7 @@
   "projLarge": {
    "label": "Larger project: from this many units",
    "unit": "units",
-   "note": "10 = a step at 10 units. Raise it (e.g. 20) to phase the schedule in gradually."
+   "note": "Construction months rise in a straight line from the small-project count to this one. Set it to 10 for a step at 10 units."
   },
   "sellMonths": {
    "label": "Sell-out or lease-up period (months)",

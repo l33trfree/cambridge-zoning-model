@@ -183,7 +183,7 @@ cost_rows = [
     ("bmSmall", 15, "Construction months, small projects", "mo", "For buildings up to the small-project unit count. Construction loan drawn evenly (average balance half)."),
     ("projSmall", 9, "Small project: up to this many units", "units", "9-unit buildings take the small-project schedule."),
     ("bmLarge", 24, "Construction months, larger projects", "mo", "For buildings at or above the larger-project unit count; linear in between."),
-    ("projLarge", 10, "Larger project: from this many units", "units", "10 = a step at 10 units. Raise it (e.g. 20) to phase the schedule in gradually."),
+    ("projLarge", 20, "Larger project: from this many units", "units", "Construction months rise in a straight line from the small-project count to this one. Set it to 10 for a step at 10 units."),
     ("sellMonths", 6, "Sell-out or lease-up period (months)", "mo", "Loans fully outstanding until units close or the rental stabilizes."),
 ]
 for key, val, label, unit, note in cost_rows:
