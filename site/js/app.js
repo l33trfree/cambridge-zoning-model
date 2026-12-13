@@ -234,6 +234,7 @@ function recompute() {
 
 // ------------------------------------------------------------------ header
 const TEN = () => p.globals.tenure || "condo";
+const BK = () => (E.CASES.includes(p.globals.baseCase) ? p.globals.baseCase : caseKey); // case used for current zoning
 function renderTenureSeg() {
   $("#tenSeg").innerHTML = E.TENURES.map((t) => `<button type="button" role="radio" aria-checked="${t === TEN()}" data-t="${t}">${E.TENURE_LABEL[t]}</button>`).join("");
 }
@@ -251,7 +252,7 @@ function renderHeader() {
   const s = cmp.cases[caseKey];
   const du = s.unitsProp - s.unitsCur;
   const dv = s.viableProp - s.viableCur;
-  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
+  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (current zoning at ${fmt.pct(caseIZ(BK()))} inclusionary; proposal under Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
   const figs = [
     ["Viable parcels, proposed", fmt.int(s.viableProp), `vs ${fmt.int(s.viableCur)} now · ${delta(s.viableCur, s.viableProp)}`],
     ["Units on viable parcels", fmt.int(s.unitsProp), `vs ${fmt.int(s.unitsCur)} · ${delta(s.unitsCur, s.unitsProp)}`],
@@ -289,17 +290,17 @@ function renderOverview() {
     ["Viable parcels building 6 stories", "", s.sixCur, s.sixProp, fmt.int],
     ["Unbuildable parcels", "buildable width or depth under the minimum", s.unbuildableCur, s.unbuildableProp, fmt.int],
   ];
-  $("#cmpBars").innerHTML = `<div class="legend"><span><i style="background:var(--cur)"></i>Current zoning</span><span><i style="background:var(--prop)"></i>Proposed zoning</span><span>Case ${caseKey} · IZ ${fmt.pct(caseIZ(caseKey))}</span></div>` +
+  $("#cmpBars").innerHTML = `<div class="legend"><span><i style="background:var(--cur)"></i>Current zoning · IZ ${fmt.pct(caseIZ(BK()))}</span><span><i style="background:var(--prop)"></i>Proposed zoning · Case ${caseKey} · IZ ${fmt.pct(caseIZ(caseKey))}</span></div>` +
     rows.map(([t, sub, a, b, f]) => `<div class="cb"><div class="t">${t}${sub ? `<small>${sub}</small>` : ""}</div><div class="bars">${hbars([{ v: a, c: "var(--cur)" }, { v: b, c: "var(--prop)" }], f)}</div></div>`).join("");
 
   const ct = E.CASES.map((k) => ({ k, s: cmp.cases[k] }));
   const METR = [["Viable parcels", "viable", fmt.int], ["Units on viable parcels", "units", fmt.int], ["Gross sf (incl. basement)", "gsf", (v) => fmt.int(v)], ["Net saleable sf", "nsf", (v) => fmt.int(v)]];
   const pctChg = (a, b) => (a ? ((b - a) / a) : 0);
-  $("#chgTable").innerHTML = `<thead><tr><th>Case / metric</th><th>Before (current zoning)</th><th>With CDD proposed changes</th><th>Change</th><th>% change</th></tr></thead>` +
-    ct.map(({ k, s }) => `<tbody class="${k === caseKey ? "act" : ""}"><tr class="grp"><th colspan="5">Case ${k} · ${fmt.pct(caseIZ(k))} inclusionary on ${p.globals.storiesHi}-story buildings</th></tr>` +
+  $("#chgTable").innerHTML = `<thead><tr><th>Case / metric</th><th>Before (current zoning, ${fmt.pct(caseIZ(BK()))} IZ)</th><th>With CDD proposed changes</th><th>Change</th><th>% change</th></tr></thead>` +
+    ct.map(({ k, s }) => `<tbody class="${k === caseKey ? "act" : ""}"><tr class="grp"><th colspan="5">Case ${k} · CDD changes with ${fmt.pct(caseIZ(k))} inclusionary on ${p.globals.storiesHi}-story buildings</th></tr>` +
       METR.map(([l, m, f]) => { const a = s[m + "Cur"], b = s[m + "Prop"], d = b - a; const cls = d < 0 ? "neg" : d > 0 ? "pos" : "";
         return `<tr><td>${l}</td><td>${f(a)}</td><td>${f(b)}</td><td class="${cls}">${d > 0 ? "+" : d < 0 ? "−" : ""}${f(Math.abs(d))}</td><td class="${cls}">${a ? (d > 0 ? "+" : d < 0 ? "−" : "") + (Math.abs(pctChg(a, b)) * 100).toFixed(1) + "%" : "–"}</td></tr>`; }).join("") + "</tbody>").join("");
-  $("#chgNote").textContent = `Included C-1 parcels: ${fmt.int(cmp.cases[caseKey].included)}. ${{ condo: "Condos for sale", rental: "Rental", best: "Best of condo or rental" }[TEN()]}; all other inputs as set in the sidebar. The highlighted case is the one selected in the header.`;
+  $("#chgNote").textContent = `Included C-1 parcels: ${fmt.int(cmp.cases[caseKey].included)}. ${{ condo: "Condos for sale", rental: "Rental", best: "Best of condo or rental" }[TEN()]}; all other inputs as set in the sidebar. “Before” is always current zoning with today's ${fmt.pct(caseIZ(BK()))} inclusionary rule; each case changes only the proposal. The highlighted case is the one selected in the header.`;
   $("#caseTable").innerHTML = `<thead><tr><th>Case</th><th>IZ</th><th>Viable now</th><th>Viable proposed</th><th>Lost</th><th>Gained</th><th>Units now</th><th>Units proposed</th><th>Δ units</th><th>Δ gross sf</th><th>6-story now</th><th>6-story proposed</th></tr></thead><tbody>` +
     ct.map(({ k, s }) => `<tr class="${k === caseKey ? "act" : ""}"><td>Case ${k}</td><td>${fmt.pct(caseIZ(k))}</td><td>${fmt.int(s.viableCur)}</td><td>${fmt.int(s.viableProp)}</td><td>${fmt.int(s.lost)}</td><td>${fmt.int(s.gained)}</td><td>${fmt.int(s.unitsCur)}</td><td>${fmt.int(s.unitsProp)}</td><td class="${s.unitsProp < s.unitsCur ? "neg" : "pos"}">${fmt.signed(s.unitsProp - s.unitsCur)}</td><td>${fmt.sf(s.gsfProp - s.gsfCur)}</td><td>${fmt.int(s.sixCur)}</td><td>${fmt.int(s.sixProp)}</td></tr>`).join("") + "</tbody>";
 
@@ -330,18 +331,18 @@ function parcelDetail(i) {
   const rc = E.proForma(lot, p.scenarios.current, p.globals), rp = E.proForma(lot, p.scenarios.proposed, p.globals);
   const st = cmp.status[caseKey][i];
   const row = (l, f) => `<tr><td>${l}</td><td>${f(rc)}</td><td>${f(rp)}</td></tr>`;
-  const c = (r) => r.cases[caseKey];
+  const c = (r) => r.cases[r === rc ? BK() : caseKey];
   return `<div class="detail"><div class="hd"><h4>${esc(P.addr[i] || "(no address)")} · ${esc(P.zip[i])}</h4><span class="st" style="--c:${STATUS_COLORS[st]}">${E.STATUS_LABEL[st]} (Case ${caseKey})</span></div>
     <p class="small muted">GIS ${esc(P.id[i])} · ${esc(P.classes[P.cls[i]])} · ${fmt.int(P.area[i])} sf lot, about ${P.w[i]} × ${P.d[i]} ft${P.flags[P.flag[i]] ? ` · ${esc(P.flags[P.flag[i]])} shape (rectangularity ${P.rect[i]})` : ""} · assessed ${fmt.usd(P.av[i])} · ${fmt.int(P.units0[i])} existing units${P.yr[i] ? ` · built ${P.yr[i]}` : ""}</p>
     <div class="scroll"><table class="mini"><tr><th></th><th>Current zoning</th><th>Proposed zoning</th></tr>
     ${row("Floorplate", (r) => fmt.int(r.fp) + " sf")}
     ${row(`${p.globals.storiesLo} stories: units · profit on cost`, (r) => r.fp ? `${r.lo.units} · ${fmt.pct(r.lo.poc, 1)}` : "unbuildable")}
-    ${row(`${p.globals.storiesHi} stories (IZ ${fmt.pct(caseIZ(caseKey))}): units · POC`, (r) => r.hi.gsf ? `${r.hi.units} · ${fmt.pct(c(r).poc6, 1)}` : (r.fp ? `lot under ${fmt.int(p.globals.lotThresh)} sf` : "–"))}
+    ${row(`${p.globals.storiesHi} stories (IZ ${fmt.pct(caseIZ(BK()))} now / ${fmt.pct(caseIZ(caseKey))} proposed): units · POC`, (r) => r.hi.gsf ? `${r.hi.units} · ${fmt.pct(c(r).poc6, 1)}` : (r.fp ? `lot under ${fmt.int(p.globals.lotThresh)} sf` : "–"))}
     ${row("Builds", (r) => r.fp ? `${c(r).stories} stories + bsmt` : "–")}
     ${row("Gross sf", (r) => fmt.int(c(r).gsf))}
     ${row("Profit", (r) => fmt.usd(c(r).profit))}
     ${row(`Rental ${p.globals.storiesLo} st: units · POC · yield`, (r) => r.fp ? `${r.rlo.units} · ${fmt.pct(r.rlo.poc, 1)} · ${fmt.pct(r.rlo.yoc, 2)}` : "–")}
-    ${row(`Rental ${p.globals.storiesHi} st: units · POC · yield`, (r) => r.rental[caseKey].r6.cost && r.rhi.gsf ? `${r.rhi.units} · ${fmt.pct(r.rental[caseKey].r6.poc, 1)} · ${fmt.pct(r.rental[caseKey].r6.yoc, 2)}` : "–")}
+    ${row(`Rental ${p.globals.storiesHi} st: units · POC · yield`, (r) => { const rr = r.rental[r === rc ? BK() : caseKey].r6; return rr.cost && r.rhi.gsf ? `${r.rhi.units} · ${fmt.pct(rr.poc, 1)} · ${fmt.pct(rr.yoc, 2)}` : "–"; })}
     ${row("Builds as", (r) => (r.fp ? (c(r).tenure === "rental" ? "rental" : "condo") : "–"))}
     ${row("Viable?", (r) => c(r).viable ? '<span class="verdict y">✓ yes</span>' : '<span class="verdict n">✗ no</span>')}
     </table></div>
@@ -524,8 +525,9 @@ function addressReport(i) {
   const included = cmp.status[caseKey][i] !== E.STATUS.EXCLUDED;
   const flag = P.flags[P.flag[i]];
   const iz = caseIZ(caseKey);
-  const sc = [["Current zoning", p.scenarios.current], ["Proposed zoning", p.scenarios.proposed]].map(([name, s]) => {
-    const e = AR.evalLot(lot, s, p, caseKey, false);
+  const sc = [["Current zoning", p.scenarios.current, BK()], ["Proposed zoning", p.scenarios.proposed, caseKey]].map(([name, s, kk]) => {
+    const iz = caseIZ(kk);
+    const e = AR.evalLot(lot, s, p, kk, false);
     const opts = [
       { k: `Condo · ${g.storiesLo} st + bsmt`, o: e.opt4, h: 4, t: "condo" },
       { k: `Condo · ${g.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}`, o: e.opt6, h: 6, t: "condo" },
@@ -582,7 +584,7 @@ function addressReport(i) {
       <div><div class="k">Assessed value = land cost</div><div class="v">${fmt.usd(P.av[i])}${g.landPrem ? ` → ${fmt.usd(lot.land)}` : ""} ($${fmt.int(P.av[i] / P.area[i])}/lot sf)</div></div>
       <div><div class="k">Sale price, ${esc(P.zip[i])}</div><div class="v">$${fmt.int(lot.pa)} / $${fmt.int(lot.pb)} nsf</div></div>
     </div>
-    <p>${change ? `This parcel <b>${change}</b>` : ""} (Case ${caseKey}: ${fmt.pct(iz)} inclusionary on ${g.storiesHi}-story buildings; ${TENURE_TXT()}).</p>
+    <p>${change ? `This parcel <b>${change}</b>` : ""} (current zoning at ${fmt.pct(caseIZ(BK()))} inclusionary, the proposal under Case ${caseKey}: ${fmt.pct(caseIZ(caseKey))}, on ${g.storiesHi}-story buildings; ${TENURE_TXT()}).</p>
     <div class="adverd">${sc.map(verdictCard).join("")}</div>
     <div class="archcols">${sc.map(col).join("")}</div>
     <div class="acts" style="margin-top:12px"><button type="button" data-arch="${i}">Open in Lot archetypes to try other setbacks</button></div>
@@ -675,7 +677,7 @@ const PCOLS = [
   ["wd", "W × D ft", (i) => `${Math.round(P.w[i])} × ${Math.round(P.d[i])}`, (i) => P.w[i]],
   ["av", "Assessed", (i) => fmt.usd(P.av[i]), (i) => P.av[i]],
   ["st", "Status", (i) => { const s = cmp.status[caseKey][i]; return `<span class="st" style="--c:${STATUS_COLORS[s]}">${E.STATUS_LABEL[s]}</span>`; }, (i) => cmp.status[caseKey][i]],
-  ["cu", "Now: st · units · POC", (i) => { const c = cmp.cur.cases[caseKey]; return cmp.cur.fp[i] ? `${c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.cur.cases[caseKey].poc[i]],
+  ["cu", "Now: st · units · POC", (i) => { const c = cmp.cur.cases[BK()]; return cmp.cur.fp[i] ? `${c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.cur.cases[BK()].poc[i]],
   ["pu", "Proposed: st · units · POC", (i) => { const c = cmp.prop.cases[caseKey]; return cmp.prop.fp[i] ? `${c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.prop.cases[caseKey].poc[i]],
 ];
 function filteredParcels() {
@@ -717,7 +719,7 @@ function bindParcels() {
   });
   $("#pCopy").addEventListener("click", async () => {
     const rows = filteredParcels();
-    const c = cmp.cur.cases[caseKey], q = cmp.prop.cases[caseKey];
+    const c = cmp.cur.cases[BK()], q = cmp.prop.cases[caseKey];
     const head = ["gis_id", "address", "zip", "class", "lot_sf", "width_ft", "depth_ft", "assessed", "status", "cur_stories", "cur_units", "cur_poc", "prop_stories", "prop_units", "prop_poc"];
     const csvq = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
     const lines = [head.join(",")].concat(rows.map((i) => [P.id[i], P.addr[i], P.zip[i], P.classes[P.cls[i]], P.area[i], P.w[i], P.d[i], P.av[i], E.STATUS_LABEL[cmp.status[caseKey][i]], c.stories[i], c.units[i], c.poc[i].toFixed(4), q.stories[i], q.units[i], q.poc[i].toFixed(4)].map(csvq).join(",")));
@@ -773,7 +775,7 @@ function renderArchetypes() {
   const a = ui.arch, lot = archLot();
   let groupLine = "";
   if (a.idx && a.idx.length > 1) {
-    const st = cmp.status[caseKey], cc = cmp.cur.cases[caseKey], pc = cmp.prop.cases[caseKey];
+    const st = cmp.status[caseKey], cc = cmp.cur.cases[BK()], pc = cmp.prop.cases[caseKey];
     let vc = 0, vp = 0;
     for (const i of a.idx) { if (cc.viable[i]) vc++; if (pc.viable[i]) vp++; }
     const lost = a.idx.filter((i) => st[i] === E.STATUS.LOST).length;
@@ -999,7 +1001,7 @@ async function boot() {
   if (saved && saved.source === D.source && saved.p) {
     try {
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
-      p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
+      p.globals.baseCase = D.globals.baseCase; p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
       for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };
       p.scenarios = { current: { ...D.scenarios.current, ...saved.p.scenarios?.current }, proposed: { ...D.scenarios.proposed, ...saved.p.scenarios?.proposed } };
       if (E.CASES.includes(saved.caseKey)) caseKey = saved.caseKey;

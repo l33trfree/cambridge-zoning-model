@@ -116,7 +116,8 @@ const xf = (unit) => (v) => fmtUnit(v, unit);
 // ---------------------------------------------------------------- intents
 
 function decompose(ctx, k) {
-  const { P, p } = ctx;
+  const { P } = ctx;
+  const p = { ...ctx.p, globals: { ...ctx.p.globals, baseCase: null } }; // rule effects within one case
   const cur = p.scenarios.current, prop = p.scenarios.proposed;
   const dTot = (s) => Math.max(s.frSum, s.frontMin + s.rearMin), sTot = (s) => Math.max(s.sideSum, 2 * s.sideMin);
   const pieces = [];

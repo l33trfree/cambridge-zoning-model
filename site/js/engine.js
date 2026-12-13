@@ -318,9 +318,12 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
   if (filter) for (let i = 0; i < P.n; i++) if (inc[i] && !filter(i)) inc[i] = 0;
   const A = evalScenario(P, p, a), B = evalScenario(P, p, b);
   const hi = p.globals.storiesHi;
-  const res = { cases: {}, cur: A, prop: B, inc, status: {} };
+  // Baseline: current zoning is compared at today's inclusionary rule (globals.baseCase, Case A = 20%)
+  // whatever case the proposal is shown under. baseCase null = same case on both sides (the workbook).
+  const baseK = CASES.includes(p.globals.baseCase) ? p.globals.baseCase : null;
+  const res = { cases: {}, cur: A, prop: B, inc, status: {}, baseK };
   for (const k of CASES) {
-    const ca = A.cases[k], cb = B.cases[k];
+    const ca = A.cases[baseK || k], cb = B.cases[k];
     const st = new Uint8Array(P.n);
     const s = {
       included: 0, viableCur: 0, viableProp: 0, lost: 0, gained: 0,
@@ -364,7 +367,7 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
   for (const k of CASES) {
     res.tenure[k] = {};
     for (const t of TENURES) {
-      const a2 = A.byT[t][k], b2 = B.byT[t][k];
+      const a2 = A.byT[t][baseK || k], b2 = B.byT[t][k];
       const o = { viableCur: 0, viableProp: 0, unitsCur: 0, unitsProp: 0, gsfCur: 0, gsfProp: 0, lost: 0, rentalCur: 0, rentalProp: 0 };
       for (let i = 0; i < P.n; i++) {
         if (!inc[i]) continue;
@@ -380,7 +383,7 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
 
 /** Break a compare() result down by a grouping function i -> key. */
 export function breakdown(P, cmp, keyFn, k) {
-  const ca = cmp.cur.cases[k], cb = cmp.prop.cases[k], st = cmp.status[k];
+  const ca = cmp.cur.cases[cmp.baseK || k], cb = cmp.prop.cases[k], st = cmp.status[k];
   const g = new Map();
   for (let i = 0; i < P.n; i++) {
     if (!cmp.inc[i]) continue;

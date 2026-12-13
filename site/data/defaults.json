@@ -65,6 +65,7 @@
   "landLtv": 0.75,
   "equityRate": 0.16,
   "effLo": 0.88,
+  "baseCase": "A",
   "capLo": 1,
   "profitTest": "min",
   "minProfit": 750000,
@@ -439,6 +440,11 @@
    "label": "Efficiency, lower (4-story + basement) option",
    "unit": "pct",
    "note": "Net-to-gross for the no-inclusionary option held under the trigger (used when capLo = 1)."
+  },
+  "baseCase": {
+   "label": "Current-zoning baseline case",
+   "unit": "choice",
+   "note": "Current zoning is always shown at today's 20% inclusionary rule (Case A); the proposal is shown under the case picked in the header."
   },
   "capLo": {
    "label": "Hold the lower option under the inclusionary trigger",

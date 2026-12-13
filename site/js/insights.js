@@ -38,13 +38,14 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
 
   // 1. which rule change matters most: alone (added to current) and dropped (removed from the proposal)
   const pieces = proposalPieces(cur, prop);
-  const all = c;
+  const pw = { ...p, globals: { ...g, baseCase: null } }; // rule effects measured within one inclusionary case
+  const all = compare(P, pw).cases[k];
   out.pieces = [];
   for (const pc of pieces) {
     onStep(`Testing “${pc.label}”…`);
     await yieldNow();
-    const alone = compare(P, p, cur, applyKeys(clone(cur), prop, pc.keys)).cases[k];
-    const without = compare(P, p, cur, applyKeys(clone(prop), cur, pc.keys)).cases[k];
+    const alone = compare(P, pw, cur, applyKeys(clone(cur), prop, pc.keys)).cases[k];
+    const without = compare(P, pw, cur, applyKeys(clone(prop), cur, pc.keys)).cases[k];
     out.pieces.push({
       ...pc,
       aloneUnits: alone.unitsProp - alone.unitsCur, aloneLost: alone.lost - alone.gained,
@@ -90,7 +91,9 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
   onStep("Checking inclusionary cases…");
   await yieldNow();
   const aggC = aggregate(P, p, cur, inc), aggP = aggregate(P, p, prop, inc);
-  out.iz = CASES.map((kk) => ({ k: kk, iz: g["iz" + kk], cur: aggC[kk].viable, prop: aggP[kk].viable, unitsCur: aggC[kk].units, unitsProp: aggP[kk].units, sixCur: aggC[kk].six, sixProp: aggP[kk].six }));
+  const bk = CASES.includes(g.baseCase) ? g.baseCase : null;
+  out.baseIZ = bk ? g["iz" + bk] : null;
+  out.iz = CASES.map((kk) => ({ k: kk, iz: g["iz" + kk], cur: aggC[bk || kk].viable, prop: aggP[kk].viable, unitsCur: aggC[bk || kk].units, unitsProp: aggP[kk].units, sixCur: aggC[bk || kk].six, sixProp: aggP[kk].six }));
   // typical 5,000 sf lot break-even
   const land = [];
   for (let i = 0; i < P.n; i++) if (inc[i] && P.area[i] >= 4500 && P.area[i] < 5500) land.push(P.av[i] / P.area[i]);
@@ -114,7 +117,7 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
   // 6. what would offset the loss: price and hard cost
   onStep("Solving for offsets…");
   await yieldNow();
-  const target = aggC[k].viable;
+  const target = aggC[bk || k].viable;
   const via = (q) => aggregate(P, q, q.scenarios.proposed, inc)[k].viable;
   const withVar = (key, x) => { const q = clone(p); VARIABLES[key].set(q, q.scenarios.proposed, x, p); return q; };
   out.price = { down: via(withVar("price", 0.9)), up: via(withVar("price", 1.1)), base: aggP[k].viable };
@@ -145,9 +148,9 @@ export function renderInsights(I, p) {
 
   // headline
   const dV = h.viableProp - h.viableCur, dU = h.unitsProp - h.unitsCur;
-  card("Bottom line", `The proposal cuts viable redevelopment sites by ${fmt.pct(-pctOf(dV, h.viableCur))}`,
-    `<p>Under current zoning <b>${fmt.int(h.viableCur)}</b> C-1 parcels pencil for redevelopment; under the CDD proposal, <b>${fmt.int(h.viableProp)}</b>. That is <b>${fmt.int(-dU)} fewer units</b> on viable sites (${fmt.pct(-pctOf(dU, h.unitsCur))}). ${fmt.int(h.lost)} parcels lose viability and ${fmt.int(h.gained)} gain it.</p>
-     <p class="small muted">Case ${I.k}: ${fmt.pct(I.izShare)} inclusionary on 6-story buildings. All figures update with the sidebar inputs.</p>`);
+  card("Bottom line", dV <= 0 ? `The proposal cuts viable redevelopment sites by ${fmt.pct(-pctOf(dV, h.viableCur))}` : `The proposal adds ${fmt.pct(pctOf(dV, h.viableCur))} more viable redevelopment sites`,
+    `<p>Under current zoning <b>${fmt.int(h.viableCur)}</b> C-1 parcels pencil for redevelopment; under the CDD proposal, <b>${fmt.int(h.viableProp)}</b>. That is <b>${fmt.int(Math.abs(dU))} ${dU <= 0 ? "fewer" : "more"} units</b> on viable sites (${dU <= 0 ? "−" : "+"}${fmt.pct(Math.abs(pctOf(dU, h.unitsCur)))}). ${fmt.int(h.lost)} parcels lose viability and ${fmt.int(h.gained)} gain it.</p>
+     <p class="small muted">${I.baseIZ != null ? `Current zoning at today's ${fmt.pct(I.baseIZ)} inclusionary; the proposal under ` : ""}Case ${I.k}: ${fmt.pct(I.izShare)} inclusionary on 6-story buildings. All figures update with the sidebar inputs.</p>`);
 
   // drivers
   const ps = [...I.pieces].sort((a, b) => a.aloneUnits - b.aloneUnits);
@@ -195,7 +198,7 @@ export function renderInsights(I, p) {
   const pc = (v) => (v == null ? "–" : v <= 0 ? "never" : v >= 1 ? "any share" : fmt.pct(v, 1));
   const izr = iz.find((r) => r.k === I.k) || iz[0];
   card("Inclusionary and height", izr.sixProp === 0 ? `At ${fmt.pct(izr.iz)} inclusionary, no viable site builds ${g.storiesHi} stories` : `At ${fmt.pct(izr.iz)} inclusionary, ${fmt.pct(izr.sixProp / Math.max(1, izr.prop))} of viable sites build ${g.storiesHi} stories`,
-    `<p>Viable parcels by inclusionary share (now → proposed): ${iz.map((r) => `<b>${fmt.pct(r.iz)}</b>: ${fmt.int(r.cur)} → ${fmt.int(r.prop)} (${fmt.int(r.sixProp)} build ${g.storiesHi} stories)`).join(" · ")}.</p>
+    `<p>Viable parcels, current zoning${I.baseIZ != null ? ` at ${fmt.pct(I.baseIZ)}` : ""} → proposal at each inclusionary share: ${iz.map((r) => `<b>${fmt.pct(r.iz)}</b>: ${fmt.int(r.cur)} → ${fmt.int(r.prop)} (${fmt.int(r.sixProp)} build ${g.storiesHi} stories)`).join(" · ")}.</p>
      <p>On a 50 × 100 ft lot in ${L5.zip} at the median land price for lots that size ($${fmt.int(L5.landPsf)}/sf, ${fmt.usd(L5.land)}), ${g.storiesHi} stories beats ${g.storiesLo} stories only below <b>${pc(L5.prop.tie)}</b> inclusionary under the proposal (${pc(L5.cur.tie)} today), and passes the viability test below <b>${pc(L5.prop.hurdle)}</b>. ${I.izShare > (L5.prop.hurdle ?? 0) ? `At ${fmt.pct(I.izShare)} that typical lot stays at ${g.storiesLo} stories, so the taller option the rule is meant to unlock does not get built there.` : `At ${fmt.pct(I.izShare)} the taller option can work on that lot.`} Lowering the share adds ${fmt.int(iz[iz.length - 1].prop - izr.prop)} viable sites at ${fmt.pct(iz[iz.length - 1].iz)}.</p>`);
 
   // offsets
