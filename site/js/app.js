@@ -2,6 +2,7 @@ import * as E from "./engine.js";
 import { fmt, fmtUnit, esc, lineChart } from "./charts.js";
 import { ask, PRESETS, COLORS } from "./ask.js";
 import * as AR from "./archetype.js";
+import * as INS from "./insights.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -263,13 +264,13 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["overview", "address", "archetypes", "map", "parcels", "method"];
+const VIEWS = ["overview", "insights", "address", "archetypes", "map", "parcels", "method"];
 function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
 function renderView() {
   const v = currentView();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ overview: renderOverview, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {} })[v]();
+  ({ overview: renderOverview, insights: renderInsightsView, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {} })[v]();
 }
 
 function hbars(rows, f) {
@@ -346,6 +347,24 @@ document.addEventListener("click", (ev) => {
   ui.arch = { w: P.w[i], d: P.d[i], area: P.area[i], zip: P.zip[i], land: P.av[i], label: P.addr[i] || P.id[i], kind: "parcel", count: 1, idx: [i] };
   location.hash = "#archetypes";
 });
+
+// ------------------------------------------------------------------ insights
+let insKey = null, insRun = 0;
+async function renderInsightsView() {
+  const key = JSON.stringify([p, caseKey]);
+  if (key === insKey) return;
+  insKey = key;
+  const run = ++insRun;
+  $("#insOut").classList.add("busy");
+  const status = (t) => { if (run === insRun) $("#insStatus").textContent = t; };
+  try {
+    const I = await INS.computeInsights(P, p, caseKey, cmp, status);
+    if (run !== insRun) return;
+    $("#insOut").innerHTML = INS.renderInsights(I, p);
+    status("");
+  } catch (e) { status("Could not compute insights: " + e.message); console.error(e); }
+  $("#insOut").classList.remove("busy");
+}
 
 // ------------------------------------------------------------------ address lookup
 const ABBR = { street: "st", avenue: "ave", av: "ave", road: "rd", place: "pl", terrace: "ter", court: "ct", lane: "ln", square: "sq", circle: "cir",

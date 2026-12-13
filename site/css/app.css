@@ -238,3 +238,20 @@ table.data td:first-child{white-space:nowrap}
 .adverd .t{font-size:13px;color:var(--mut)}.adverd .b{font:700 20px/1.25 "Inter Tight",Inter,sans-serif;margin:2px 0}
 .adverd .y{border-left:5px solid var(--good)}.adverd .n{border-left:5px solid var(--bad)}
 .warnnote{border-left:4px solid var(--coral);padding:6px 10px;background:color-mix(in srgb,var(--coral) 8%,transparent);border-radius:6px;font-size:13.5px}
+
+/* insights */
+.insgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+.insgrid.busy{opacity:.55;transition:opacity .2s}
+.ins{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+.ins .tag{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
+.ins h3{margin:4px 0 8px;font:700 19px/1.3 "Inter Tight",Inter,sans-serif}
+.ins p{margin:0 0 8px}
+.itbl{display:grid;gap:6px;margin:8px 0;font-size:13.5px}
+.ith,.itrow{display:grid;grid-template-columns:minmax(120px,1.1fr) 1fr 1fr;gap:10px;align-items:center}
+.itbl.it2 .ith,.itbl.it2 .itrow{grid-template-columns:minmax(90px,.6fr) 1.4fr}
+.ith{font-size:12px;color:var(--mut)}
+.itrow b{font-variant-numeric:tabular-nums}
+.itr{height:8px;background:color-mix(in srgb,var(--mut) 14%,transparent);border-radius:4px;overflow:hidden;margin:2px 0}
+.itr i{display:block;height:100%;border-radius:4px}
+@media (max-width:520px){.ith,.itrow{grid-template-columns:1fr}.ith span:first-child{display:none}}
+.ins .dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:baseline;margin:0 2px}

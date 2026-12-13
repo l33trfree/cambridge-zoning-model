@@ -39,7 +39,7 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#overview">Overview</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
+      <a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
     </nav>
 
     <section id="v-overview" class="view">
@@ -85,6 +85,13 @@
       <div class="mapwrap"><canvas id="map" aria-label="Map of C-1 parcels by status"></canvas><div class="tip" id="mapTip"></div></div>
       <p class="muted small">Each dot is a C-1 parcel at its assessor point. Tap a dot for its pro forma.</p>
       <div id="mapDetail"></div>
+    </section>
+
+    <section id="v-insights" class="view" hidden>
+      <h2 class="vh">Key findings on the CDD proposal</h2>
+      <p class="muted small">Computed live from the model with the inputs in the sidebar; change an input and these update.</p>
+      <p id="insStatus" class="small muted" aria-live="polite"></p>
+      <div id="insOut" class="insgrid"></div>
     </section>
 
     <section id="v-address" class="view" hidden>
