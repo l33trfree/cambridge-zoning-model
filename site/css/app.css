@@ -267,3 +267,6 @@ button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
 .fbowner summary{cursor:pointer;color:var(--mut)}
 .fbitem{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--card)}
 .fbitem .hd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+table.chg tbody tr.grp th{text-align:left;color:var(--ink);font-size:13.5px;padding-top:12px;background:none;border-bottom:1px solid var(--line)}
+table.chg tbody.act td{background:var(--soft)}
+table.chg tbody.act tr.grp th{color:var(--acc)}
