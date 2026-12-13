@@ -371,7 +371,7 @@ function whyLost(ctx, k) {
     <ul>
       <li><b>${fmt.int(unb)}</b> of the ${fmt.int(s.lost)} lost parcels become <b>unbuildable</b>: after setbacks, the buildable width or depth falls under the ${ft(sP.minDim)} minimum${unbW ? ` (${fmt.int(unbW)} of them on width, from the wider ${ft(Math.max(sP.sideSum, 2 * sP.sideMin))} side setbacks)` : ""}.</li>
       <li><b>${fmt.int(squeezed)}</b> can still fit a building but are <b>squeezed under the hurdle</b>. Footprint change: median ${mr(fpChg, (v) => fmt.pct(v))}. Profit on cost falls from a median ${mr(pocA, (v) => fmt.pct(v, 1))} to ${mr(pocB, (v) => fmt.pct(v, 1))}. Land as a share of total cost rises from ${mr(landShareA, (v) => fmt.pct(v))} to ${mr(landShareB, (v) => fmt.pct(v))}. Units lost per parcel: median ${mr(unitsDrop, fmt.int)}.</li>
-      <li>These were marginal lots: under current zoning their median profit on cost was ${fmt.pct(mA, 1)}, only ${fmt.pct(mA - (g.profitTest === "min" ? g.minProfitPct : g.hurdle), 1)} above ${g.profitTest === "min" ? "the 5%-of-cost floor" : "the hurdle"}, so a ${fmt.pct(-mFp)} cut in floor area is enough to tip them.</li>
+      <li>These were marginal lots: under current zoning their median profit on cost was ${fmt.pct(mA, 1)}, only ${fmt.pct(mA - (g.profitTest === "min" ? g.minProfitPct : g.hurdle), 1)} above ${g.profitTest === "min" ? "the % of cost floor" : "the hurdle"}, so a ${fmt.pct(-mFp)} cut in floor area is enough to tip them.</li>
     </ul>
     <p class="muted">Ask "which proposed change does the most damage?" to split this by rule.</p>`,
   };
