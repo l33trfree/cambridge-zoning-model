@@ -294,12 +294,17 @@ function renderOverview() {
     rows.map(([t, sub, a, b, f]) => `<div class="cb"><div class="t">${t}${sub ? `<small>${sub}</small>` : ""}</div><div class="bars">${hbars([{ v: a, c: "var(--cur)" }, { v: b, c: "var(--prop)" }], f)}</div></div>`).join("");
 
   const ct = E.CASES.map((k) => ({ k, s: cmp.cases[k] }));
-  const METR = [["Viable parcels", "viable", fmt.int], ["Units on viable parcels", "units", fmt.int], ["Gross sf (incl. basement)", "gsf", (v) => fmt.int(v)], ["Net saleable sf", "nsf", (v) => fmt.int(v)]];
+  const METR = [["Viable parcels", "viable", fmt.int], ["Units (viable parcels)", "units", fmt.int], ["Gross sf (w/ bsmt)", "gsf", fmt.compact], ["Net saleable sf", "nsf", fmt.compact]];
   const pctChg = (a, b) => (a ? ((b - a) / a) : 0);
-  $("#chgTable").innerHTML = `<thead><tr><th>Case / metric</th><th>Before (current zoning, ${fmt.pct(caseIZ(BK()))} IZ)</th><th>With CDD proposed changes</th><th>Change</th><th>% change</th></tr></thead>` +
-    ct.map(({ k, s }) => `<tbody class="${k === caseKey ? "act" : ""}"><tr class="grp"><th colspan="5">Case ${k} · CDD changes with ${fmt.pct(caseIZ(k))} inclusionary on ${p.globals.storiesHi}-story buildings</th></tr>` +
-      METR.map(([l, m, f]) => { const a = s[m + "Cur"], b = s[m + "Prop"], d = b - a; const cls = d < 0 ? "neg" : d > 0 ? "pos" : "";
-        return `<tr><td>${l}</td><td>${f(a)}</td><td>${f(b)}</td><td class="${cls}">${d > 0 ? "+" : d < 0 ? "−" : ""}${f(Math.abs(d))}</td><td class="${cls}">${a ? (d > 0 ? "+" : d < 0 ? "−" : "") + (Math.abs(pctChg(a, b)) * 100).toFixed(1) + "%" : "–"}</td></tr>`; }).join("") + "</tbody>").join("");
+  const sgn = (d) => (d > 0 ? "+" : d < 0 ? "−" : "");
+  const ac = (k) => (k === caseKey ? " act" : "");
+  $("#chgTable").innerHTML = `<thead><tr><th rowspan="2">Metric</th><th rowspan="2" class="cg">Before<br><span class="sub">current, ${fmt.pct(caseIZ(BK()))} IZ</span></th>` +
+      ct.map(({ k }) => `<th colspan="2" class="cg${ac(k)}">Case ${k}<br><span class="sub">CDD + ${fmt.pct(caseIZ(k))} IZ</span></th>`).join("") + `</tr><tr>` +
+      ct.map(({ k }) => `<th class="cg${ac(k)}">With CDD</th><th class="${ac(k).trim()}">Change</th>`).join("") + `</tr></thead><tbody>` +
+    METR.map(([l, m, f]) => `<tr><td>${l}</td><td class="cg">${f(ct[0].s[m + "Cur"])}</td>` + ct.map(({ k, s }) => {
+      const a = s[m + "Cur"], b = s[m + "Prop"], d = b - a, cls = (d < 0 ? "neg" : d > 0 ? "pos" : "") + ac(k);
+      return `<td class="cg${ac(k)}">${f(b)}</td><td class="${cls}">${sgn(d)}${f(Math.abs(d))}<span class="pc">${a ? sgn(d) + (Math.abs(pctChg(a, b)) * 100).toFixed(1) + "%" : "–"}</span></td>`;
+    }).join("") + `</tr>`).join("") + `</tbody>`;
   $("#chgNote").textContent = `Included C-1 parcels: ${fmt.int(cmp.cases[caseKey].included)}. ${{ condo: "Condos for sale", rental: "Rental", best: "Best of condo or rental" }[TEN()]}; all other inputs as set in the sidebar. “Before” is always current zoning with today's ${fmt.pct(caseIZ(BK()))} inclusionary rule; each case changes only the proposal. The highlighted case is the one selected in the header.`;
   $("#caseTable").innerHTML = `<thead><tr><th>Case</th><th>IZ</th><th>Viable now</th><th>Viable proposed</th><th>Lost</th><th>Gained</th><th>Units now</th><th>Units proposed</th><th>Δ units</th><th>Δ gross sf</th><th>6-story now</th><th>6-story proposed</th></tr></thead><tbody>` +
     ct.map(({ k, s }) => `<tr class="${k === caseKey ? "act" : ""}"><td>Case ${k}</td><td>${fmt.pct(caseIZ(k))}</td><td>${fmt.int(s.viableCur)}</td><td>${fmt.int(s.viableProp)}</td><td>${fmt.int(s.lost)}</td><td>${fmt.int(s.gained)}</td><td>${fmt.int(s.unitsCur)}</td><td>${fmt.int(s.unitsProp)}</td><td class="${s.unitsProp < s.unitsCur ? "neg" : "pos"}">${fmt.signed(s.unitsProp - s.unitsCur)}</td><td>${fmt.sf(s.gsfProp - s.gsfCur)}</td><td>${fmt.int(s.sixCur)}</td><td>${fmt.int(s.sixProp)}</td></tr>`).join("") + "</tbody>";
