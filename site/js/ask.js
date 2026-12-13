@@ -455,7 +455,7 @@ export const PRESETS = [
   "How do rentals compare with condos?",
   "Sweep cap rate from 4% to 6.5%",
   "How sensitive is viability to the prime rate from 5% to 9%?",
-  "What if equity cost 12% instead of 18%?",
+  "What if equity cost 12% instead of 16%?",
   "Is the loss linear as side setbacks go from 10 to 25 ft?",
   "Which proposed change does the most damage?",
   "Sweep front + rear setbacks from 15 to 35 ft",

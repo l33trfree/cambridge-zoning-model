@@ -185,7 +185,7 @@ cost_rows = [
     ("debtFee", 0.005, "Debt fee (origination)", "pct", "Charged once on each loan amount."),
     ("ltc", 0.70, "Construction leverage (loan to hard + soft cost)", "pct", "Share of hard + development soft cost funded by the construction loan."),
     ("landLtv", 0.75, "Land acquisition debt share", "pct", "Share of the land price funded by debt."),
-    ("equityRate", 0.18, "Cost of equity (per year)", "pct", "Return charged on the equity share, compounded over the hold."),
+    ("equityRate", 0.16, "Cost of equity (per year)", "pct", "Return charged on the equity share, compounded over the hold."),
     ("effLo", 0.88, "Efficiency, lower (4-story + basement) option", "pct", "Net-to-gross for the no-inclusionary option held under the trigger (used when capLo = 1)."),
     ("capLo", 1, "Hold the lower option under the inclusionary trigger", "bool", "1 = the no-inclusionary (4-story) option is capped below 10 units and 10,000 gsf, shrinking its footprint if needed; anything larger is the taller inclusionary option. 0 = workbook (lower option uses the full envelope)."),
     ("profitTest", "min", "Viability test", "choice", "min = profit after all financing costs >= the greater of the $ minimum and the % of total cost (default); poc = the workbook's profit-on-cost hurdle."),

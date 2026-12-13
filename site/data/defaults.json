@@ -63,7 +63,7 @@
   "debtFee": 0.005,
   "ltc": 0.7,
   "landLtv": 0.75,
-  "equityRate": 0.18,
+  "equityRate": 0.16,
   "effLo": 0.88,
   "capLo": 1,
   "profitTest": "min",
