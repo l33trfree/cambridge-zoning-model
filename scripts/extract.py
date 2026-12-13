@@ -159,6 +159,30 @@ for key, val, label, unit, note in rental_rows:
     g[key] = val
     meta[key] = {"label": label, "unit": unit, "note": note}
 
+# ---------------------------------------------------------------- itemized soft cost + financing (site, not in the workbook)
+# Development soft cost: Raffi's sample budget (cheapest vendors, ~$40/gsf excluding loan origination/broker,
+# which the financing block now models) scaled up to $75/gsf, keeping the category shares.
+cost_rows = [
+    ("costMode", "itemized", "Soft cost method", "choice", "itemized = development soft cost + modeled financing (default); flat = the workbook's single $/gsf soft cost, no financing line."),
+    ("sDesign", 46, "Design, engineering and pre-construction", "usd", "Per gross sf. Architecture, structural/MEPFP/civil, survey, geotech, HERS, tree mitigation, neighbor access, utility coordination. 62% of the sample budget, scaled to $75 total."),
+    ("sCons", 22, "Permits, insurance, taxes and fees during construction", "usd", "Per gross sf. Building permit, builder's risk, property tax while building, utility connection, staging, legal. 30% of the sample budget."),
+    ("sClose", 5, "Appraisal, title and closing", "usd", "Per gross sf. Appraisal, title insurance, legal and closing. Loan origination and broker fees are in the financing block instead."),
+    ("sCont", 2, "Soft cost contingency", "usd", "Per gross sf."),
+    ("prime", 0.0675, "Prime rate", "pct", "WSJ prime. Update to today's rate."),
+    ("debtSpread", 0.005, "Debt spread over prime", "pct", "Construction and land loans at prime + 0.5%."),
+    ("debtFee", 0.005, "Debt fee (origination)", "pct", "Charged once on each loan amount."),
+    ("ltc", 0.70, "Construction leverage (loan to hard + soft cost)", "pct", "Share of hard + development soft cost funded by the construction loan."),
+    ("landLtv", 0.75, "Land acquisition debt share", "pct", "Share of the land price funded by debt."),
+    ("equityRate", 0.18, "Cost of equity (per year)", "pct", "Return charged on the equity share, compounded over the hold."),
+    ("eqInCost", 1, "Count the equity return as a cost", "choice", "1 = equity's required return is a project cost (then the hurdle is profit above it); 0 = only debt costs count."),
+    ("buildMonths", 18, "Construction period (months)", "mo", "Construction loan drawn evenly over this period (average balance 50%)."),
+    ("sellMonths", 6, "Sell-out or lease-up period (months)", "mo", "Loans fully outstanding until units close or the rental stabilizes."),
+]
+for key, val, label, unit, note in cost_rows:
+    g[key] = val
+    meta[key] = {"label": label, "unit": unit, "note": note}
+meta["soft"]["label"] = "Flat soft cost per gross sf (workbook method)"
+
 defaults = {
     "scenarios": scen,
     "globals": g,

@@ -34,13 +34,13 @@ const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
     ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
-  ["Costs and returns", [["hard", [200, 700, 5]], ["soft", [50, 300, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["hurdle", [0, 0.4, 0.01]]]],
+  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["hurdle", [0, 0.4, 0.01]]]],
 ];
 
 const getPath = (o, path) => path.split("|").reduce((a, k) => a[k], o);
 const setPath = (o, path, v) => { const ks = path.split("|"); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 const isPct = (u) => u === "pct";
-const disp = (v, u) => (isPct(u) ? Math.round(v * 1000) / 10 : v);
+const disp = (v, u) => (isPct(u) ? Math.round(v * 10000) / 100 : v);
 const undisp = (v, u) => (isPct(u) ? v / 100 : v);
 
 function ctrl(path, label, unit, rng, note) {
@@ -60,7 +60,7 @@ function ctrlSelect(path, label, options, note) {
     <div class="lab"><span>${esc(label)}</span></div>
     <div class="row sel"><select aria-label="${esc(label)}">${options.map(([val, l]) => `<option value="${val}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div>
-    ${note ? `<p class="note">${esc(note)}</p>` : ""}</div>`;
+    ${note ? `<p class="note">${esc(note)}</p>` : ""}${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
 }
 // Outputs shown beside an input, recomputed on every change
 const DERIVED = {};
@@ -69,6 +69,17 @@ function rentDerived(z) { return () => { const r = p.zips[z].rent, g = p.globals
 DERIVED["globals|opexUnit"] = () => { const g = p.globals; return `= ${perNsf((g.opexUnit + g.reserveUnit) / g.rentUnitNsf)} with reserves`; };
 DERIVED["globals|capRate"] = () => { const g = p.globals, z = Object.keys(p.zips)[0], r = p.zips[z].rent * 12 / g.rentUnitNsf; const noi = r * (1 - g.vacancy) - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf; return `${z}: NOI ≈ ${perNsf(noi)} → value ≈ <b>$${fmt.int(noi / g.capRate)}/nsf</b> vs condo $${fmt.int(p.zips[z].above)}/nsf`; };
 DERIVED["globals|yocSpread"] = () => `Required yield on cost: <b>${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}</b>`;
+function finDerived() {
+  const g = p.globals, cp = E.costParams(g);
+  if (!cp.itemized) return `Flat mode: building cost = <b>$${fmt.int(cp.kB)}/gsf</b> (hard + flat soft), land at assessed value, no financing line.`;
+  const per = (x) => `$${fmt.int(x)}`;
+  const dev = cp.hard + cp.soft;
+  return `All-in building cost <b>${per(cp.kB)}/gsf</b> = hard ${per(cp.hard)} + soft ${per(cp.soft)} + interest ${per(dev * cp.build.int)} + fees ${per(dev * cp.build.fee)} + equity ${per(dev * cp.build.eq)}.<br>Land carries <b>×${cp.kL.toFixed(3)}</b>: each $1M of land costs $${fmt.int(cp.kL * 1e6)} with interest, fee and equity over ${fmt.int(cp.years * 12)} months.`;
+}
+DERIVED["globals|sCont"] = () => `Development soft cost total: <b>$${fmt.int(E.devSoft(p.globals))}/gsf</b> (sample budget ≈ $40/gsf before scaling)`;
+DERIVED["globals|debtSpread"] = () => `Loan rate: <b>${fmt.pct(p.globals.prime + p.globals.debtSpread, 2)}</b>`;
+DERIVED["globals|sellMonths"] = finDerived;
+DERIVED["globals|eqInCost"] = () => (p.globals.eqInCost && p.globals.costMode === "itemized" ? `Note: the ${fmt.pct(p.globals.hurdle)} profit-on-cost hurdle is then profit <i>on top of</i> the ${fmt.pct(p.globals.equityRate)} equity return. Set the hurdle near 0% to test “pays its capital costs”.` : "");
 function updateDerived() {
   for (const el of $$("[data-drv]")) el.innerHTML = DERIVED[el.dataset.drv]();
 }
@@ -86,6 +97,9 @@ const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], 
   ["opexUnit", [4000, 25000, 250]], ["reserveUnit", [0, 1500, 50]], ["capRate", [0.03, 0.08, 0.0025]], ["rentSaleCost", [0, 0.06, 0.005]],
   ["rentHurdle", [0, 0.4, 0.01]], ["yocSpread", [0, 0.03, 0.0025]]];
 
+const SOFT = [["sDesign", [0, 120, 1]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
+const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], ["debtFee", [0, 0.02, 0.0025]], ["ltc", [0, 0.9, 0.05]],
+  ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["buildMonths", [6, 36, 1]], ["sellMonths", [0, 24, 1]]];
 function buildControls() {
   const groups = [];
   const scen = (which, title, open) => `<details class="grp" ${open ? "open" : ""} data-g="${which}"><summary>${title}<span class="chg"></span></summary>
@@ -95,6 +109,13 @@ function buildControls() {
   for (const [title, items] of GG) {
     groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
+  groups.push(`<details class="grp" data-g="soft"><summary>Soft costs and financing<span class="chg"></span></summary>
+    <p class="note muted small">Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf. Switch the method to compare.</p>
+    ${ctrlSelect("globals|costMode", "Soft cost method", [["itemized", "Itemized soft cost + financing"], ["flat", "Flat $/gsf (workbook)"]])}
+    ${ctrl("globals|soft", D.meta.soft.label, "usd", [50, 300, 5], "Used only in flat mode.")}
+    ${SOFT.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, "Per gross sf.")).join("")}
+    ${FIN.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r)).join("")}
+    ${ctrlSelect("globals|eqInCost", "Equity return", [[1, "Count the equity return as a cost"], [0, "Debt costs only"]])}</details>`);
   for (const z of Object.keys(D.zips)) DERIVED[`zips|${z}|rent`] = rentDerived(z);
   groups.push(`<details class="grp" data-g="rental"><summary>Rental (vs condos for sale)<span class="chg"></span></summary>
     <p class="note muted small">Placeholder assumptions added on this site, not from the workbook: replace them with local data. Switch the header to Rental or Best of either to use them.</p>
@@ -134,7 +155,7 @@ function buildControls() {
   $("#groups").addEventListener("change", (ev) => {
     const c = ev.target.closest(".ctrl");
     if (!c) return;
-    if (c.dataset.kind === "select") { setPath(p, c.dataset.path, +ev.target.value); syncCtrl(c); schedule(); }
+    if (c.dataset.kind === "select") { const sv = ev.target.value; setPath(p, c.dataset.path, sv !== "" && !isNaN(+sv) ? +sv : sv); syncCtrl(c); schedule(); }
     commit();
   });
   $("#groups").addEventListener("click", (ev) => {
@@ -544,6 +565,14 @@ function renderArchetypes() {
     const pc = (v) => (v == null ? "–" : v <= 0 ? "never" : v >= 1 ? "any share" : fmt.pct(v, 1));
     const verdict = (o) => (o.viable ? '<span class="verdict y">✓ viable</span>' : '<span class="verdict n">✗ not viable</span>');
     const ro6 = o6 ? e.ropt6 : null;
+    const costRows = (rf, e, kind) => {
+      const cp = e.r.cp, st = (o) => E.costStack(lot.land, o.gsf, cp);
+      if (!cp.itemized) return rf(`Land + hard + soft ($${fmt.int(cp.kB)}/gsf)`, (o) => fmt.usd(o.cost));
+      const sm = (f) => (o) => fmt.usd(f(st(o)));
+      return [rf("Land", sm((x) => x.land)), rf(`Hard ($${fmt.int(cp.hard)}/gsf)`, sm((x) => x.hard)), rf(`Soft ($${fmt.int(cp.soft)}/gsf)`, sm((x) => x.soft)),
+        rf(`Interest at ${fmt.pct(cp.rate, 2)}`, sm((x) => x.interest)), rf("Debt fees", sm((x) => x.fees)), rf(`Equity at ${fmt.pct(p.globals.equityRate)}/yr`, sm((x) => x.equity)),
+        rf("Total cost", (o) => fmt.usd(o.cost), "hd")].join("");
+    };
     const rrow = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${e.fp ? f(e.ropt4) : "–"}</td><td>${ro6 ? f(ro6) : "–"}</td></tr>`;
     const row = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${optCell(e.opt4, f)}</td><td>${optCell(o6, f)}</td></tr>`;
     return `<div class="acol" data-col="${ci}">
@@ -564,7 +593,7 @@ function renderArchetypes() {
         ${row("Market sales", (o) => fmt.usd(o.mkt))}
         ${row("Inclusionary discount", (o) => (o.izLoss ? "−" + fmt.usd(o.izLoss) : "–"))}
         ${row("Net revenue", (o) => fmt.usd(o.rev))}
-        ${row("Total cost", (o) => fmt.usd(o.cost))}
+        ${costRows(row, e, "opt")}
         ${row("Profit", (o) => fmt.usd(o.profit))}
         ${row("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
         ${row(`Hurdle ${fmt.pct(p.globals.hurdle)}`, verdict)}
@@ -578,7 +607,7 @@ function renderArchetypes() {
         ${rrow("Opex + reserves", (o) => "−" + fmt.usd(o.opex))}
         ${rrow("NOI", (o) => fmt.usd(o.noi), "hd")}
         ${rrow(`Value at ${fmt.pct(p.globals.capRate, 2)} cap, net`, (o) => fmt.usd(o.rev))}
-        ${rrow("Total cost", (o) => fmt.usd(o.cost))}
+        ${costRows(rrow, e, "ropt")}
         ${rrow("Profit", (o) => fmt.usd(o.profit))}
         ${rrow("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
         ${rrow("Yield on cost", (o) => fmt.pct(o.yoc, 2))}

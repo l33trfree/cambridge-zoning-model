@@ -82,7 +82,7 @@ export function evalLot(lot, s, p, caseKey, force6) {
     : null;
   for (const o of [opt4, opt6]) if (o) {
     o.viable = r.fp > 0 && o.poc >= p.globals.hurdle;
-    o.rlv = o.rev / (1 + p.globals.hurdle) - o.gsf * (p.globals.hard + p.globals.soft); // residual land value
+    o.rlv = (o.rev / (1 + p.globals.hurdle) - o.gsf * r.cp.kB) / r.cp.kL; // residual land value
   }
   // rental options on the same envelope
   const g = p.globals, rr6 = r.rental[caseKey].r6;
@@ -90,7 +90,7 @@ export function evalLot(lot, s, p, caseKey, force6) {
   const ropt6 = r.rhi.gsf > 0 ? { stories: g.storiesHi, ...r.rhi, ...rr6, izUnits: Math.round(r.rhi.units * iz) } : null;
   for (const o of [ropt4, ropt6]) if (o) {
     o.viable = r.fp > 0 && o.pass;
-    o.rlv = o.rev / (1 + g.rentHurdle) - o.gsf * (g.hard + g.soft);
+    o.rlv = (o.rev / (1 + g.rentHurdle) - o.gsf * r.cp.kB) / r.cp.kL;
   }
   return { r, fp: r.fp, opt4, opt6, ropt4, ropt6, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
 }

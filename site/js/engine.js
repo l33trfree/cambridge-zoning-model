@@ -53,8 +53,51 @@ function building(fp, stories, unitNsf, g, ok) {
   return { gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
 }
 
+/** Itemized development (soft) cost per gross sf, excluding financing. */
+export const SOFT_ITEMS = ["sDesign", "sCons", "sClose", "sCont"];
+export function devSoft(g) { return SOFT_ITEMS.reduce((a, k) => a + (g[k] || 0), 0); }
+
+/**
+ * Cost model. Total cost is linear in land and gross sf: cost = kL * land + kB * gsf.
+ * "flat" mode is the workbook: land + gsf * (hard + soft).
+ * "itemized" mode: hard + itemized development soft cost, plus financing:
+ *   land loan = landLtv * land, outstanding the whole hold (build + sell months);
+ *   construction loan = ltc * (hard + soft), drawn evenly over the build (avg 50%) then fully out while selling;
+ *   interest at prime + spread, a debtFee on each loan amount;
+ *   equity (the rest) charged equityRate per year, compounded over the whole hold, if eqInCost = 1.
+ */
+export function costParams(g) {
+  if (g.costMode !== "itemized") {
+    const kB = g.hard + g.soft;
+    return { itemized: false, kL: 1, kB, hard: g.hard, soft: g.soft, landFin: 0, buildFin: 0, rate: 0, years: 0 };
+  }
+  const soft = devSoft(g);
+  const dev = g.hard + soft;
+  const rate = g.prime + g.debtSpread;
+  const years = (g.buildMonths + g.sellMonths) / 12;
+  const eqF = g.eqInCost ? Math.pow(1 + g.equityRate, years) - 1 : 0;
+  const landInt = g.landLtv * rate * years, landFee = g.landLtv * g.debtFee, landEq = (1 - g.landLtv) * eqF;
+  const bInt = g.ltc * rate * (0.5 * g.buildMonths + g.sellMonths) / 12, bFee = g.ltc * g.debtFee, bEq = (1 - g.ltc) * eqF;
+  return {
+    itemized: true, hard: g.hard, soft, rate, years, eqF,
+    land: { int: landInt, fee: landFee, eq: landEq }, build: { int: bInt, fee: bFee, eq: bEq },
+    kL: 1 + landInt + landFee + landEq, kB: dev * (1 + bInt + bFee + bEq),
+  };
+}
+/** Cost stack for one building (for display). */
+export function costStack(land, gsf, cp) {
+  const hard = gsf * cp.hard, soft = gsf * cp.soft;
+  if (!cp.itemized) return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft };
+  const dev = hard + soft;
+  const interest = land * cp.land.int + dev * cp.build.int;
+  const fees = land * cp.land.fee + dev * cp.build.fee;
+  const equity = land * cp.land.eq + dev * cp.build.eq;
+  return { land, hard, soft, interest, fees, equity, total: land + dev + interest + fees + equity };
+}
+const totalCost = (land, gsf, cp) => cp.kL * land + cp.kB * gsf;
+
 /** Rental operating statement and stabilized value for one building. */
-export function rentalOption(b, lot, g, iz, hs) {
+export function rentalOption(b, lot, g, iz, cp) {
   const rentPsf = (lot.rent || 0) * 12 / g.rentUnitNsf; // $ per net sf per year, above grade
   const gprMkt = (b.nsfA + b.nsfB * (1 - g.bsmtRentDisc)) * rentPsf;
   const izLoss = gprMkt * iz * g.izRentDisc;
@@ -65,7 +108,7 @@ export function rentalOption(b, lot, g, iz, hs) {
   const noi = egi - opex;
   const value = noi / g.capRate;
   const rev = value * (1 - g.rentSaleCost);
-  const cost = lot.land + b.gsf * hs;
+  const cost = totalCost(lot.land, b.gsf, cp);
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
   const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= g.rentHurdle);
@@ -80,25 +123,25 @@ export function rentalOption(b, lot, g, iz, hs) {
  */
 export function proForma(lot, s, g, opts = {}) {
   const fp = floorplate(lot.w, lot.d, lot.area, s);
-  const hs = g.hard + g.soft;
+  const cp = opts.cp || costParams(g);
   const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fp > 0;
 
   // ---- condo for sale (workbook logic)
   const b4 = building(fp, g.storiesLo, g.unitNsf, g, true);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
-  const cost4 = lot.land + g4 * hs;
+  const cost4 = totalCost(lot.land, g4, cp);
   const mkt4 = fp * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
   const rev4 = mkt4 * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
   const b6 = building(fp, g.storiesHi, g.unitNsf, g, ok6);
   const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
-  const cost6 = lot.land + g6 * hs;
+  const cost6 = totalCost(lot.land, g6, cp);
   const mkt6 = ok6 ? fp * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) : 0;
 
   // ---- rental (same envelope, rental unit size)
   const rb4 = building(fp, g.storiesLo, g.rentUnitNsf, g, true);
   const rb6 = building(fp, g.storiesHi, g.rentUnitNsf, g, ok6);
-  const r4 = rentalOption(rb4, lot, g, 0, hs);
+  const r4 = rentalOption(rb4, lot, g, 0, cp);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
 
   const iz = { A: g.izA, B: g.izB, C: g.izC };
@@ -121,7 +164,7 @@ export function proForma(lot, s, g, opts = {}) {
       cost: tall ? cost6 : cost4,
       rev: tall ? rev6 : rev4,
     };
-    const r6 = rentalOption(rb6, lot, g, iz[k], hs);
+    const r6 = rentalOption(rb6, lot, g, iz[k], cp);
     const rtall = r6.poc > r4.poc;
     const rr = rtall ? r6 : r4, rbb = rtall ? rb6 : rb4;
     rental[k] = {
@@ -138,7 +181,7 @@ export function proForma(lot, s, g, opts = {}) {
   }
   const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : condo;
   return {
-    fp, ok6,
+    fp, ok6, cp,
     lo: { gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
     hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
     rlo: { ...rb4, ...r4 }, rhi: { ...rb6 },
@@ -180,8 +223,9 @@ export function evalScenario(P, p, s) {
     byT[t] = {};
     for (const k of CASES) byT[t][k] = { viable: new Uint8Array(n), units: new Int32Array(n), gsf: new Float64Array(n), rental: new Uint8Array(n) };
   }
+  const cp = costParams(p.globals);
   for (let i = 0; i < n; i++) {
-    const r = proForma(lotOf(P, i, p), s, p.globals);
+    const r = proForma(lotOf(P, i, p), s, p.globals, { cp });
     fp[i] = r.fp;
     for (const k of CASES) {
       const c = r.cases[k], o = out[k];
@@ -366,7 +410,14 @@ export const VARIABLES = {
   storiesHi: { label: "Stories, taller option", unit: "n", scope: "global", set: (p, s, v) => { p.globals.storiesHi = v; }, get: (p) => p.globals.storiesHi },
   storiesLo: { label: "Stories, base option", unit: "n", scope: "global", set: (p, s, v) => { p.globals.storiesLo = v; }, get: (p) => p.globals.storiesLo },
   hard: { label: "Hard cost", unit: "usd", scope: "global", set: (p, s, v) => { p.globals.hard = v; }, get: (p) => p.globals.hard },
-  soft: { label: "Soft cost", unit: "usd", scope: "global", set: (p, s, v) => { p.globals.soft = v; }, get: (p) => p.globals.soft },
+  soft: { label: "Soft cost (flat, workbook mode)", unit: "usd", scope: "global", set: (p, s, v) => { p.globals.soft = v; }, get: (p) => p.globals.soft },
+  devSoft: { label: "Development soft cost", unit: "usd", scope: "global",
+    set: (p, s, v) => { const g = p.globals, t = devSoft(g); for (const k of SOFT_ITEMS) g[k] = t > 0 ? g[k] * v / t : v / SOFT_ITEMS.length; }, get: (p) => devSoft(p.globals) },
+  prime: { label: "Prime rate", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.prime = v; }, get: (p) => p.globals.prime },
+  equityRate: { label: "Cost of equity", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.equityRate = v; }, get: (p) => p.globals.equityRate },
+  ltc: { label: "Construction leverage (loan to cost)", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.ltc = v; }, get: (p) => p.globals.ltc },
+  landLtv: { label: "Land debt share", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.landLtv = v; }, get: (p) => p.globals.landLtv },
+  buildMonths: { label: "Construction period", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.buildMonths = v; }, get: (p) => p.globals.buildMonths },
   price: { label: "Sale prices (all zips, % of input)", unit: "pctx", scope: "global",
     set: (p, s, v, base) => { for (const z in p.zips) { p.zips[z].above = base.zips[z].above * v; p.zips[z].below = base.zips[z].below * v; } },
     get: () => 1 },

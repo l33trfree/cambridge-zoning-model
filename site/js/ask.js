@@ -1,6 +1,6 @@
 // "Ask the model": turns a plain-English sensitivity question into model runs and a written answer.
 // Everything runs locally against the engine; no AI service is called.
-import {
+import { costParams,
   VARIABLES, CASES, TENURES, quantile, TENURE_LABEL, evalScenario, STATUS, clone, sweep, compare, linearity, goalSeek, includedMask, aggregate, proForma, areaArchetypes,
 } from "./engine.js";
 import { fmt, fmtUnit, esc } from "./charts.js";
@@ -15,12 +15,17 @@ const RANGES = {
   landPrem: [-0.3, 0.3, 0.02], effLarge: [0.7, 0.9, 0.01], saleCost: [0, 0.08, 0.005], sideMinOnly: [3, 12, 0.5],
   rent: [0.8, 1.5, 0.02], capRate: [0.035, 0.07, 0.0025], opexUnit: [6000, 20000, 500], vacancy: [0.02, 0.1, 0.005],
   rentUnitNsf: [500, 1300, 25], izRentDisc: [0.2, 0.7, 0.05], rentHurdle: [0.05, 0.25, 0.01],
+  devSoft: [40, 150, 5], prime: [0.04, 0.1, 0.0025], equityRate: [0.08, 0.25, 0.01], ltc: [0.4, 0.85, 0.05],
+  landLtv: [0, 0.9, 0.05], buildMonths: [9, 30, 1],
 };
 
 const VAR_RULES = [
   [/cap ?rate/, "capRate"], [/opex|operating (cost|expense)/, "opexUnit"], [/vacanc/, "vacancy"],
   [/rental unit size|apartment size/, "rentUnitNsf"], [/(inclusionary|affordable) rent/, "izRentDisc"],
-  [/rental hurdle/, "rentHurdle"], [/\brents?\b|rental income/, "rent"],
+  [/rental hurdle/, "rentHurdle"],
+  [/prime|interest|debt (cost|rate)|loan rate/, "prime"], [/(cost of )?equity|investor return/, "equityRate"],
+  [/land (debt|loan|leverage|financ)/, "landLtv"], [/leverage|loan.to.cost|ltc/, "ltc"],
+  [/construction (period|time|months|schedule)|build time|months/, "buildMonths"], [/\brents?\b|rental income/, "rent"],
   [/all (four )?(sides|around)|uniform|every side/, "allAround"],
   [/front ?(\+|and|plus|&) ?rear|depth setback|front-rear|front\/rear/, "depthTotal"],
   [/side/, (t) => (/each|per side|one side/.test(t) ? "sideEach" : "sideTotal")],
@@ -31,7 +36,7 @@ const VAR_RULES = [
   [/inclusionary|\biz\b|affordab/, "izAll"],
   [/minimum lot|lot minimum|lot threshold|lot size for|lot area for/, "lotThresh"],
   [/hard cost|construction cost|build cost|building cost/, "hard"],
-  [/soft cost/, "soft"],
+  [/soft cost|development cost/, (t) => (/flat|workbook/.test(t) ? "soft" : "devSoft")],
   [/sales cost|brokerage/, "saleCost"],
   [/price|sale|market|revenue|\$\/sf/, "price"],
   [/hurdle|return|margin|profit/, "hurdle"],
@@ -336,6 +341,7 @@ function whyLost(ctx, k) {
   const c = compare(P, p);
   const st = c.status[k], A = c.cur, B = c.prop, g = p.globals;
   let unb = 0, squeezed = 0, unbW = 0;
+  const cpq = costParams(g);
   const fpChg = [], pocA = [], pocB = [], landShareA = [], landShareB = [], unitsDrop = [];
   const sP = p.scenarios.proposed;
   for (let i = 0; i < P.n; i++) {
@@ -349,8 +355,8 @@ function whyLost(ctx, k) {
     fpChg.push(B.fp[i] / A.fp[i] - 1);
     pocA.push(A.cases[k].poc[i]); pocB.push(B.cases[k].poc[i]);
     const land = P.av[i] * (1 + g.landPrem);
-    landShareA.push(land / (land + A.cases[k].gsf[i] * (g.hard + g.soft)));
-    landShareB.push(land / (land + B.cases[k].gsf[i] * (g.hard + g.soft)));
+    landShareA.push(land * cpq.kL / (land * cpq.kL + A.cases[k].gsf[i] * cpq.kB));
+    landShareB.push(land * cpq.kL / (land * cpq.kL + B.cases[k].gsf[i] * cpq.kB));
     unitsDrop.push(A.cases[k].units[i] - B.cases[k].units[i]);
   }
   const s = c.cases[k];
@@ -445,6 +451,8 @@ export const PRESETS = [
   "Why do parcels lose viability under the proposal?",
   "How do rentals compare with condos?",
   "Sweep cap rate from 4% to 6.5%",
+  "How sensitive is viability to the prime rate from 5% to 9%?",
+  "What if equity cost 12% instead of 18%?",
   "Is the loss linear as side setbacks go from 10 to 25 ft?",
   "Which proposed change does the most damage?",
   "Sweep front + rear setbacks from 15 to 35 ft",

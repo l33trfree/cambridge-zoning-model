@@ -32,7 +32,8 @@ export const fmt = {
 };
 
 export function fmtUnit(v, unit) {
-  if (unit === "pct" || unit === "pctx") return fmt.pct(v, Math.abs(v * 100 - Math.round(v * 100)) > 0.01 ? 1 : 0);
+  if (unit === "pct" || unit === "pctx") { const h = v * 100; return fmt.pct(v, Math.abs(h - Math.round(h)) < 0.01 ? 0 : Math.abs(h * 10 - Math.round(h * 10)) < 0.01 ? 1 : 2); }
+  if (unit === "mo") return Math.round(v) + " mo";
   if (unit === "usd") return "$" + Math.round(v).toLocaleString("en-US");
   if (unit === "sf") return Math.round(v).toLocaleString("en-US") + " sf";
   if (unit === "ft") return (Math.round(v * 10) / 10) + " ft";

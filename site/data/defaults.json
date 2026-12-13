@@ -50,7 +50,21 @@
   "rentSaleCost": 0.02,
   "rentTest": 0,
   "rentHurdle": 0.15,
-  "yocSpread": 0.0125
+  "yocSpread": 0.0125,
+  "costMode": "itemized",
+  "sDesign": 46,
+  "sCons": 22,
+  "sClose": 5,
+  "sCont": 2,
+  "prime": 0.0675,
+  "debtSpread": 0.005,
+  "debtFee": 0.005,
+  "ltc": 0.7,
+  "landLtv": 0.75,
+  "equityRate": 0.18,
+  "eqInCost": 1,
+  "buildMonths": 18,
+  "sellMonths": 6
  },
  "zips": {
   "02138": {
@@ -270,7 +284,7 @@
    "note": "From Raffi (updated 12/13/2026 from $400)."
   },
   "soft": {
-   "label": "Soft cost per gross sf",
+   "label": "Flat soft cost per gross sf (workbook method)",
    "unit": "usd",
    "note": "From Raffi (updated 12/13/2026 from $125)."
   },
@@ -348,6 +362,76 @@
    "label": "Required yield-on-cost spread over cap rate",
    "unit": "pct",
    "note": "GUESS: 125 bps. Used when the test is yield on cost."
+  },
+  "costMode": {
+   "label": "Soft cost method",
+   "unit": "choice",
+   "note": "itemized = development soft cost + modeled financing (default); flat = the workbook's single $/gsf soft cost, no financing line."
+  },
+  "sDesign": {
+   "label": "Design, engineering and pre-construction",
+   "unit": "usd",
+   "note": "Per gross sf. Architecture, structural/MEPFP/civil, survey, geotech, HERS, tree mitigation, neighbor access, utility coordination. 62% of the sample budget, scaled to $75 total."
+  },
+  "sCons": {
+   "label": "Permits, insurance, taxes and fees during construction",
+   "unit": "usd",
+   "note": "Per gross sf. Building permit, builder's risk, property tax while building, utility connection, staging, legal. 30% of the sample budget."
+  },
+  "sClose": {
+   "label": "Appraisal, title and closing",
+   "unit": "usd",
+   "note": "Per gross sf. Appraisal, title insurance, legal and closing. Loan origination and broker fees are in the financing block instead."
+  },
+  "sCont": {
+   "label": "Soft cost contingency",
+   "unit": "usd",
+   "note": "Per gross sf."
+  },
+  "prime": {
+   "label": "Prime rate",
+   "unit": "pct",
+   "note": "WSJ prime. Update to today's rate."
+  },
+  "debtSpread": {
+   "label": "Debt spread over prime",
+   "unit": "pct",
+   "note": "Construction and land loans at prime + 0.5%."
+  },
+  "debtFee": {
+   "label": "Debt fee (origination)",
+   "unit": "pct",
+   "note": "Charged once on each loan amount."
+  },
+  "ltc": {
+   "label": "Construction leverage (loan to hard + soft cost)",
+   "unit": "pct",
+   "note": "Share of hard + development soft cost funded by the construction loan."
+  },
+  "landLtv": {
+   "label": "Land acquisition debt share",
+   "unit": "pct",
+   "note": "Share of the land price funded by debt."
+  },
+  "equityRate": {
+   "label": "Cost of equity (per year)",
+   "unit": "pct",
+   "note": "Return charged on the equity share, compounded over the hold."
+  },
+  "eqInCost": {
+   "label": "Count the equity return as a cost",
+   "unit": "choice",
+   "note": "1 = equity's required return is a project cost (then the hurdle is profit above it); 0 = only debt costs count."
+  },
+  "buildMonths": {
+   "label": "Construction period (months)",
+   "unit": "mo",
+   "note": "Construction loan drawn evenly over this period (average balance 50%)."
+  },
+  "sellMonths": {
+   "label": "Sell-out or lease-up period (months)",
+   "unit": "mo",
+   "note": "Loans fully outstanding until units close or the rental stabilizes."
   }
  },
  "classNotes": {
