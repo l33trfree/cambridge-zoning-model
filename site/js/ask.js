@@ -22,7 +22,6 @@ const RANGES = {
 const VAR_RULES = [
   [/cap ?rate/, "capRate"], [/opex|operating (cost|expense)/, "opexUnit"], [/vacanc/, "vacancy"],
   [/rental unit size|apartment size/, "rentUnitNsf"], [/(inclusionary|affordable) rent/, "izRentDisc"],
-  [/rental hurdle/, "rentHurdle"],
   [/prime|interest|debt (cost|rate)|loan rate/, "prime"], [/(cost of )?equity|investor return/, "equityRate"],
   [/land (debt|loan|leverage|financ)/, "landLtv"], [/leverage|loan.to.cost|ltc/, "ltc"],
   [/permit(ting)? (period|time|months)|entitlement/, "permitMonths"],
@@ -42,7 +41,7 @@ const VAR_RULES = [
   [/sales cost|brokerage/, "saleCost"],
   [/price|sale|market|revenue|\$\/sf/, "price"],
   [/minimum profit|min profit|developer (profit|fee|margin)|\$1m|million/, (t) => (/%|percent|share/.test(t) ? "minProfitPct" : "minProfit")],
-  [/hurdle|return|margin|profit/, "hurdle"],
+  [/hurdle|margin|profit/, (t) => (/%|percent|share/.test(t) ? "minProfitPct" : "minProfit")],
   [/unit size|average unit|unit sf|smaller units|bigger units/, "unitNsf"],
   [/land|assessed|acquisition/, "landPrem"],
   [/efficien/, "effLarge"],

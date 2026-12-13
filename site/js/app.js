@@ -34,7 +34,7 @@ const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
     ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
-  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]], ["hurdle", [0, 0.4, 0.01]]]],
+  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
 ];
 
 const getPath = (o, path) => path.split("|").reduce((a, k) => a[k], o);
@@ -79,8 +79,7 @@ function finDerived() {
 DERIVED["globals|sCont"] = () => `Development soft cost total: <b>$${fmt.int(E.devSoft(p.globals))}/gsf</b> (sample budget ≈ $40/gsf before scaling)`;
 DERIVED["globals|debtSpread"] = () => `Loan rate: <b>${fmt.pct(p.globals.prime + p.globals.debtSpread, 2)}</b>`;
 DERIVED["globals|sellMonths"] = finDerived;
-DERIVED["globals|eqInCost"] = () => (p.globals.eqInCost && p.globals.costMode === "itemized" && p.globals.profitTest !== "min" ? `Note: the ${fmt.pct(p.globals.hurdle)} profit-on-cost hurdle is then profit <i>on top of</i> the ${fmt.pct(p.globals.equityRate)} equity return. The minimum-profit test avoids that double count.` : "");
-DERIVED["globals|minProfitPct"] = () => { const g = p.globals; return g.minProfitPct > 0 ? `The $ floor binds below <b>${fmt.usd(g.minProfit / g.minProfitPct)}</b> of total cost${g.profitTest === "min" ? "" : " (not in use: test is profit on cost)"}.` : ""; };
+DERIVED["globals|minProfitPct"] = () => { const g = p.globals; return g.minProfitPct > 0 ? `The $ floor binds below <b>${fmt.usd(g.minProfit / g.minProfitPct)}</b> of total cost.` : ""; };
 function updateDerived() {
   for (const el of $$("[data-drv]")) el.innerHTML = DERIVED[el.dataset.drv]();
 }
@@ -96,7 +95,7 @@ const SHORT_NOTES = {
 };
 const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], ["izRentDisc", [0, 0.9, 0.01]], ["vacancy", [0, 0.15, 0.005]],
   ["opexUnit", [4000, 25000, 250]], ["reserveUnit", [0, 1500, 50]], ["capRate", [0.03, 0.08, 0.0025]], ["rentSaleCost", [0, 0.06, 0.005]],
-  ["rentHurdle", [0, 0.4, 0.01]], ["yocSpread", [0, 0.03, 0.0025]]];
+  ["yocSpread", [0, 0.03, 0.0025]]];
 
 const SOFT = [["sDesign", [0, 120, 1]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
 const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], ["debtFee", [0, 0.02, 0.0025]], ["ltc", [0, 0.9, 0.05]],
@@ -109,7 +108,7 @@ function buildControls() {
   groups.push(scen("proposed", "Proposed zoning (CDD 6/25/26)", true));
   groups.push(scen("current", "Current zoning (baseline)", false));
   for (const [title, items] of GG) {
-    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${title.startsWith("Costs") ? ctrlSelect("globals|profitTest", "Viability test", [["min", "Profit ≥ greater of $ minimum or % of cost"], ["poc", "Profit on cost ≥ hurdle (workbook)"]]) : ""}${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
+    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
   groups.push(`<details class="grp" data-g="soft"><summary>Soft costs and financing<span class="chg"></span></summary>
     <p class="note muted small">Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf. Switch the method to compare.</p>
@@ -756,6 +755,7 @@ async function boot() {
   if (saved && saved.source === D.source && saved.p) {
     try {
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
+      p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
       for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };
       p.scenarios = { current: { ...D.scenarios.current, ...saved.p.scenarios?.current }, proposed: { ...D.scenarios.proposed, ...saved.p.scenarios?.proposed } };
       if (E.CASES.includes(saved.caseKey)) caseKey = saved.caseKey;
