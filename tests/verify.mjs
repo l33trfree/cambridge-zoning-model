@@ -19,6 +19,7 @@ function eq(label, got, want, tol = 1e-6) {
 
 const p = clone(D);
 p.globals.costMode = "flat"; // the workbook's flat $/sf soft cost, no financing line
+p.globals.profitTest = "poc"; // and its profit-on-cost hurdle
 const cmp = compare(P, p);
 for (const [k, byCase] of Object.entries(X.summary)) {
   for (const c of CASES) eq(`summary.${k}.${c}`, cmp.cases[c][k], byCase[c]);

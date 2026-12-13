@@ -34,7 +34,7 @@ const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
     ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
-  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["hurdle", [0, 0.4, 0.01]]]],
+  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]], ["hurdle", [0, 0.4, 0.01]]]],
 ];
 
 const getPath = (o, path) => path.split("|").reduce((a, k) => a[k], o);
@@ -73,13 +73,14 @@ function finDerived() {
   const g = p.globals, cp = E.costParams(g);
   if (!cp.itemized) return `Flat mode: building cost = <b>$${fmt.int(cp.kB)}/gsf</b> (hard + flat soft), land at assessed value, no financing line.`;
   const per = (x) => `$${fmt.int(x)}`;
-  const dev = cp.hard + cp.soft;
-  return `All-in building cost <b>${per(cp.kB)}/gsf</b> = hard ${per(cp.hard)} + soft ${per(cp.soft)} + interest ${per(dev * cp.build.int)} + fees ${per(dev * cp.build.fee)} + equity ${per(dev * cp.build.eq)}.<br>Land carries <b>×${cp.kL.toFixed(3)}</b>: each $1M of land costs $${fmt.int(cp.kL * 1e6)} with interest, fee and equity over ${fmt.int(cp.years * 12)} months.`;
+  const line = (n, lab) => { const c = cp.at(n), m = c.months; return `<b>${lab}</b>: ${m.site} + ${m.permit} + ${Math.round(m.build)} + ${m.sell} = <b>${Math.round(m.total)} months</b>; building <b>${per(c.kB)}/gsf</b> (interest ${per(c.build.int)}, fees ${per(c.build.fee)}, equity ${per(c.build.eq)}); land ×${c.kL.toFixed(3)}`; };
+  return `Timeline = site studies + permitting + construction + sell-out.<br>${line(g.projSmall, `≤ ${g.projSmall} units`)}<br>${line(g.projLarge, `≥ ${g.projLarge} units`)}`;
 }
 DERIVED["globals|sCont"] = () => `Development soft cost total: <b>$${fmt.int(E.devSoft(p.globals))}/gsf</b> (sample budget ≈ $40/gsf before scaling)`;
 DERIVED["globals|debtSpread"] = () => `Loan rate: <b>${fmt.pct(p.globals.prime + p.globals.debtSpread, 2)}</b>`;
 DERIVED["globals|sellMonths"] = finDerived;
-DERIVED["globals|eqInCost"] = () => (p.globals.eqInCost && p.globals.costMode === "itemized" ? `Note: the ${fmt.pct(p.globals.hurdle)} profit-on-cost hurdle is then profit <i>on top of</i> the ${fmt.pct(p.globals.equityRate)} equity return. Set the hurdle near 0% to test “pays its capital costs”.` : "");
+DERIVED["globals|eqInCost"] = () => (p.globals.eqInCost && p.globals.costMode === "itemized" && p.globals.profitTest !== "min" ? `Note: the ${fmt.pct(p.globals.hurdle)} profit-on-cost hurdle is then profit <i>on top of</i> the ${fmt.pct(p.globals.equityRate)} equity return. The minimum-profit test avoids that double count.` : "");
+DERIVED["globals|minProfitPct"] = () => { const g = p.globals; return g.minProfitPct > 0 ? `The $ floor binds below <b>${fmt.usd(g.minProfit / g.minProfitPct)}</b> of total cost${g.profitTest === "min" ? "" : " (not in use: test is profit on cost)"}.` : ""; };
 function updateDerived() {
   for (const el of $$("[data-drv]")) el.innerHTML = DERIVED[el.dataset.drv]();
 }
@@ -89,7 +90,7 @@ const SHORT_NOTES = {
   cov: "1 − at-grade permeable share (guess).", minDim: "Below this the lot is unbuildable (guess).",
   izA: "Applies to the taller option only.", izDisc: "Inclusionary sf sells this much below market.",
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "1 = count basement in the 10,000 sf test.",
-  unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Viable when profit on total cost ≥ this.",
+  unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
   rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market.",
 };
@@ -99,7 +100,8 @@ const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], 
 
 const SOFT = [["sDesign", [0, 120, 1]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
 const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], ["debtFee", [0, 0.02, 0.0025]], ["ltc", [0, 0.9, 0.05]],
-  ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["buildMonths", [6, 36, 1]], ["sellMonths", [0, 24, 1]]];
+  ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["siteMonths", [0, 18, 1]], ["permitMonths", [0, 24, 1]],
+  ["bmSmall", [6, 36, 1]], ["projSmall", [1, 30, 1]], ["bmLarge", [6, 48, 1]], ["projLarge", [2, 60, 1]], ["sellMonths", [0, 24, 1]]];
 function buildControls() {
   const groups = [];
   const scen = (which, title, open) => `<details class="grp" ${open ? "open" : ""} data-g="${which}"><summary>${title}<span class="chg"></span></summary>
@@ -107,7 +109,7 @@ function buildControls() {
   groups.push(scen("proposed", "Proposed zoning (CDD 6/25/26)", true));
   groups.push(scen("current", "Current zoning (baseline)", false));
   for (const [title, items] of GG) {
-    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
+    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${title.startsWith("Costs") ? ctrlSelect("globals|profitTest", "Viability test", [["min", "Profit ≥ greater of $ minimum or % of cost"], ["poc", "Profit on cost ≥ hurdle (workbook)"]]) : ""}${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
   groups.push(`<details class="grp" data-g="soft"><summary>Soft costs and financing<span class="chg"></span></summary>
     <p class="note muted small">Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf. Switch the method to compare.</p>
@@ -119,7 +121,7 @@ function buildControls() {
   for (const z of Object.keys(D.zips)) DERIVED[`zips|${z}|rent`] = rentDerived(z);
   groups.push(`<details class="grp" data-g="rental"><summary>Rental (vs condos for sale)<span class="chg"></span></summary>
     <p class="note muted small">Placeholder assumptions added on this site, not from the workbook: replace them with local data. Switch the header to Rental or Best of either to use them.</p>
-    ${ctrlSelect("globals|rentTest", "Rental viability test", [[0, "Profit on cost at stabilized value ≥ hurdle"], [1, "Yield on cost ≥ cap rate + spread"]])}
+    ${ctrlSelect("globals|rentTest", "Rental viability test", [[0, "Same test as condos, at stabilized value"], [1, "Yield on cost ≥ cap rate + spread"]])}
     ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent per unit per month`, "usd", [1500, 8000, 25])).join("")}
     ${RG.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   groups.push(`<details class="grp"><summary>Sale prices by zip ($/net sf)<span class="chg"></span></summary>${Object.keys(D.zips).map((z) =>
@@ -298,7 +300,7 @@ function renderOverview() {
   $("#tenTable").innerHTML = `<thead><tr><th>Building type</th><th>Viable now</th><th>Viable proposed</th><th>Lost</th><th>Units now</th><th>Units proposed</th><th>Δ units</th><th>Built as rental (proposed)</th></tr></thead><tbody>` +
     E.TENURES.map((t) => { const r = tt[t]; return `<tr class="${t === TEN() ? "act" : ""}"><td>${E.TENURE_LABEL[t]}</td><td>${fmt.int(r.viableCur)}</td><td>${fmt.int(r.viableProp)}</td><td>${fmt.int(r.lost)}</td><td>${fmt.int(r.unitsCur)}</td><td>${fmt.int(r.unitsProp)}</td><td class="${r.unitsProp < r.unitsCur ? "neg" : "pos"}">${fmt.signed(r.unitsProp - r.unitsCur)}</td><td>${fmt.int(r.rentalProp)}</td></tr>`; }).join("") + "</tbody>";
   const g = p.globals;
-  $("#tenNote").innerHTML = `Rental: ${fmt.int(g.rentUnitNsf)} sf units, ${fmt.pct(g.vacancy)} vacancy, ${fmt.usd(g.opexUnit + g.reserveUnit)} per unit opex and reserves, ${fmt.pct(g.capRate, 2)} cap rate, viable when ${g.rentTest === 1 ? `yield on cost ≥ ${fmt.pct(g.capRate + g.yocSpread, 2)}` : `profit on cost at stabilized value ≥ ${fmt.pct(g.rentHurdle)}`}. Condo units use ${fmt.int(g.unitNsf)} sf, so unit counts differ for the same building. Rental inputs are placeholders.`;
+  $("#tenNote").innerHTML = `Rental: ${fmt.int(g.rentUnitNsf)} sf units, ${fmt.pct(g.vacancy)} vacancy, ${fmt.usd(g.opexUnit + g.reserveUnit)} per unit opex and reserves, ${fmt.pct(g.capRate, 2)} cap rate, viable when ${g.rentTest === 1 ? `yield on cost ≥ ${fmt.pct(g.capRate + g.yocSpread, 2)}` : `${E.testLabel(g, g.rentHurdle).replace(/^P/, "p")}, at stabilized value`}. Condo units use ${fmt.int(g.unitNsf)} sf, so unit counts differ for the same building. Rental inputs are placeholders.`;
   const brk = (host, map, order) => {
     const entries = order ? order.map((k) => [k, map.get(k)]).filter((e) => e[1]) : [...map.entries()].sort((a, b) => b[1].parcels - a[1].parcels);
     const mx = Math.max(1, ...entries.map(([, r]) => r.viableCur), ...entries.map(([, r]) => r.viableProp));
@@ -566,12 +568,13 @@ function renderArchetypes() {
     const verdict = (o) => (o.viable ? '<span class="verdict y">✓ viable</span>' : '<span class="verdict n">✗ not viable</span>');
     const ro6 = o6 ? e.ropt6 : null;
     const costRows = (rf, e, kind) => {
-      const cp = e.r.cp, st = (o) => E.costStack(lot.land, o.gsf, cp);
+      const cp = e.r.cp, st = (o) => E.costStack(lot.land, o.gsf, o.units, cp);
       if (!cp.itemized) return rf(`Land + hard + soft ($${fmt.int(cp.kB)}/gsf)`, (o) => fmt.usd(o.cost));
       const sm = (f) => (o) => fmt.usd(f(st(o)));
       return [rf("Land", sm((x) => x.land)), rf(`Hard ($${fmt.int(cp.hard)}/gsf)`, sm((x) => x.hard)), rf(`Soft ($${fmt.int(cp.soft)}/gsf)`, sm((x) => x.soft)),
         rf(`Interest at ${fmt.pct(cp.rate, 2)}`, sm((x) => x.interest)), rf("Debt fees", sm((x) => x.fees)), rf(`Equity at ${fmt.pct(p.globals.equityRate)}/yr`, sm((x) => x.equity)),
-        rf("Total cost", (o) => fmt.usd(o.cost), "hd")].join("");
+        rf("Total cost", (o) => fmt.usd(o.cost), "hd"),
+        rf("Months: studies + permit + build + sell", (o) => { const m = st(o).months; return `${m.site}+${m.permit}+${Math.round(m.build)}+${m.sell} = ${Math.round(m.total)}`; })].join("");
     };
     const rrow = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${e.fp ? f(e.ropt4) : "–"}</td><td>${ro6 ? f(ro6) : "–"}</td></tr>`;
     const row = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${optCell(e.opt4, f)}</td><td>${optCell(o6, f)}</td></tr>`;
@@ -596,7 +599,7 @@ function renderArchetypes() {
         ${costRows(row, e, "opt")}
         ${row("Profit", (o) => fmt.usd(o.profit))}
         ${row("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
-        ${row(`Hurdle ${fmt.pct(p.globals.hurdle)}`, verdict)}
+        ${row(esc(E.testLabel(p.globals)), verdict)}
         ${row("Residual land value", (o) => fmt.usd(o.rlv))}
         <tr class="sec"><td colspan="3">Rental (units at ${fmt.int(p.globals.rentUnitNsf)} sf)</td></tr>
         ${rrow("Units (inclusionary)", (o) => `${o.units}${o.izUnits ? ` (${o.izUnits})` : ""}`, "hd")}
@@ -611,10 +614,10 @@ function renderArchetypes() {
         ${rrow("Profit", (o) => fmt.usd(o.profit))}
         ${rrow("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
         ${rrow("Yield on cost", (o) => fmt.pct(o.yoc, 2))}
-        ${rrow(p.globals.rentTest === 1 ? `YoC ≥ ${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}` : `Hurdle ${fmt.pct(p.globals.rentHurdle)}`, verdict)}
+        ${rrow(p.globals.rentTest === 1 ? `YoC ≥ ${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}` : esc(E.testLabel(p.globals, p.globals.rentHurdle)), verdict)}
         ${rrow("Residual land value", (o) => fmt.usd(o.rlv))}
       </table>
-      <p class="small">6 stories ties 4 stories below <b>${pc(be.tie)}</b> inclusionary and clears the hurdle below <b>${pc(be.hurdle)}</b>.</p>
+      <p class="small">6 stories ties 4 stories below <b>${pc(be.tie)}</b> inclusionary and passes the viability test below <b>${pc(be.hurdle)}</b>.</p>
     </div>`;
   }).join("");
   $("#archCols").innerHTML = html;

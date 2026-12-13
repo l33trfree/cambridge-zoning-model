@@ -57,44 +57,91 @@ function building(fp, stories, unitNsf, g, ok) {
 export const SOFT_ITEMS = ["sDesign", "sCons", "sClose", "sCont"];
 export function devSoft(g) { return SOFT_ITEMS.reduce((a, k) => a + (g[k] || 0), 0); }
 
+/** Construction months for a building of n units: bmSmall up to projSmall units, bmLarge from projLarge units, linear between. */
+export function buildMonthsFor(g, n) {
+  if (n <= g.projSmall) return g.bmSmall;
+  if (n >= g.projLarge) return g.bmLarge;
+  return g.bmSmall + (g.bmLarge - g.bmSmall) * (n - g.projSmall) / (g.projLarge - g.projSmall);
+}
+
 /**
- * Cost model. Total cost is linear in land and gross sf: cost = kL * land + kB * gsf.
- * "flat" mode is the workbook: land + gsf * (hard + soft).
- * "itemized" mode: hard + itemized development soft cost, plus financing:
- *   land loan = landLtv * land, outstanding the whole hold (build + sell months);
- *   construction loan = ltc * (hard + soft), drawn evenly over the build (avg 50%) then fully out while selling;
- *   interest at prime + spread, a debtFee on each loan amount;
- *   equity (the rest) charged equityRate per year, compounded over the whole hold, if eqInCost = 1.
+ * Cost model. For a given building, total cost = kL * land + kB * gsf.
+ * "flat" mode is the workbook: land + gsf * (hard + soft), whatever the size.
+ * "itemized" mode: hard + itemized development soft cost, plus financing over a timeline of
+ *   pre-development (site studies + permitting), construction (months by unit count), then sell-out / lease-up:
+ *   land loan = landLtv * land, outstanding the whole timeline; land equity carried the whole timeline;
+ *   construction loan = ltc * (hard + soft), drawn evenly during construction (average half), fully out while selling;
+ *   equity funds the rest of hard + soft first: the design / pre-construction soft cost is spent during
+ *   pre-development and carried the whole timeline, the remaining equity from the start of construction;
+ *   interest at prime + spread (simple), a debtFee once on each loan; equity charged equityRate per year,
+ *   compounded, if eqInCost = 1.
+ * cp.at(units) returns the coefficients for a building of that many units (cached).
  */
 export function costParams(g) {
   if (g.costMode !== "itemized") {
     const kB = g.hard + g.soft;
-    return { itemized: false, kL: 1, kB, hard: g.hard, soft: g.soft, landFin: 0, buildFin: 0, rate: 0, years: 0 };
+    const c = { kL: 1, kB, months: null };
+    return { itemized: false, hard: g.hard, soft: g.soft, kB, at: () => c };
   }
-  const soft = devSoft(g);
-  const dev = g.hard + soft;
+  const soft = devSoft(g), dev = g.hard + soft;
   const rate = g.prime + g.debtSpread;
-  const years = (g.buildMonths + g.sellMonths) / 12;
-  const eqF = g.eqInCost ? Math.pow(1 + g.equityRate, years) - 1 : 0;
-  const landInt = g.landLtv * rate * years, landFee = g.landLtv * g.debtFee, landEq = (1 - g.landLtv) * eqF;
-  const bInt = g.ltc * rate * (0.5 * g.buildMonths + g.sellMonths) / 12, bFee = g.ltc * g.debtFee, bEq = (1 - g.ltc) * eqF;
-  return {
-    itemized: true, hard: g.hard, soft, rate, years, eqF,
-    land: { int: landInt, fee: landFee, eq: landEq }, build: { int: bInt, fee: bFee, eq: bEq },
-    kL: 1 + landInt + landFee + landEq, kB: dev * (1 + bInt + bFee + bEq),
+  const pre = g.siteMonths + g.permitMonths;
+  const eqF = (mo) => (g.eqInCost ? Math.pow(1 + g.equityRate, mo / 12) - 1 : 0);
+  const cache = new Map();
+  const at = (units) => {
+    const bm = buildMonthsFor(g, units);
+    const key = bm;
+    if (cache.has(key)) return cache.get(key);
+    const total = pre + bm + g.sellMonths, fromBuild = bm + g.sellMonths;
+    const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
+    const loan = g.ltc * dev, equity = dev - loan;
+    const preSpend = Math.min(g.sDesign || 0, equity);
+    const build = { // $ per gross sf
+      int: loan * rate * (0.5 * bm + g.sellMonths) / 12,
+      fee: loan * g.debtFee,
+      eq: preSpend * eqF(total) + (equity - preSpend) * eqF(fromBuild),
+    };
+    const c = {
+      months: { pre, site: g.siteMonths, permit: g.permitMonths, build: bm, sell: g.sellMonths, total },
+      land, build,
+      kL: 1 + land.int + land.fee + land.eq,
+      kB: dev + build.int + build.fee + build.eq,
+    };
+    cache.set(key, c);
+    return c;
   };
+  return { itemized: true, hard: g.hard, soft, rate, at };
 }
 /** Cost stack for one building (for display). */
-export function costStack(land, gsf, cp) {
+export function costStack(land, gsf, units, cp) {
   const hard = gsf * cp.hard, soft = gsf * cp.soft;
-  if (!cp.itemized) return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft };
-  const dev = hard + soft;
-  const interest = land * cp.land.int + dev * cp.build.int;
-  const fees = land * cp.land.fee + dev * cp.build.fee;
-  const equity = land * cp.land.eq + dev * cp.build.eq;
-  return { land, hard, soft, interest, fees, equity, total: land + dev + interest + fees + equity };
+  if (!cp.itemized) return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null };
+  const c = cp.at(units);
+  const interest = land * c.land.int + gsf * c.build.int;
+  const fees = land * c.land.fee + gsf * c.build.fee;
+  const equity = land * c.land.eq + gsf * c.build.eq;
+  return { land, hard, soft, interest, fees, equity, total: land + hard + soft + interest + fees + equity, months: c.months };
 }
-const totalCost = (land, gsf, cp) => cp.kL * land + cp.kB * gsf;
+const totalCost = (land, gsf, units, cp) => { const c = cp.at(units); return c.kL * land + c.kB * gsf; };
+
+/**
+ * Viability test. "poc" (workbook): profit on cost >= hurdle. "min" (default with itemized financing):
+ * profit after all debt and equity costs >= max(minProfit, minProfitPct x total cost).
+ * Returned as the profit on cost a building of this total cost must reach.
+ */
+export function reqPoc(cost, g, hurdle = g.hurdle) {
+  if (g.profitTest !== "min") return hurdle;
+  return cost > 0 ? Math.max(g.minProfit, g.minProfitPct * cost) / cost : Infinity;
+}
+export function testLabel(g, hurdle = g.hurdle) {
+  return g.profitTest === "min" ? `Profit ≥ greater of $${(g.minProfit / 1e6).toFixed(g.minProfit % 1e6 ? 2 : 0)}M or ${Math.round(g.minProfitPct * 1000) / 10}% of cost` : `Profit on cost ≥ ${Math.round(hurdle * 1000) / 10}%`;
+}
+/** Residual land value: the land price at which this building just passes the test. */
+export function residualLand(rev, gsf, units, cp, g, hurdle = g.hurdle) {
+  const c = cp.at(units);
+  if (g.profitTest !== "min") return (rev / (1 + hurdle) - gsf * c.kB) / c.kL;
+  return Math.min((rev / (1 + g.minProfitPct) - gsf * c.kB) / c.kL, (rev - g.minProfit - gsf * c.kB) / c.kL);
+}
 
 /** Rental operating statement and stabilized value for one building. */
 export function rentalOption(b, lot, g, iz, cp) {
@@ -108,10 +155,10 @@ export function rentalOption(b, lot, g, iz, cp) {
   const noi = egi - opex;
   const value = noi / g.capRate;
   const rev = value * (1 - g.rentSaleCost);
-  const cost = totalCost(lot.land, b.gsf, cp);
+  const cost = totalCost(lot.land, b.gsf, b.units, cp);
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
-  const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= g.rentHurdle);
+  const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= reqPoc(cost, g, g.rentHurdle));
   return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
 }
 
@@ -129,13 +176,13 @@ export function proForma(lot, s, g, opts = {}) {
   // ---- condo for sale (workbook logic)
   const b4 = building(fp, g.storiesLo, g.unitNsf, g, true);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
-  const cost4 = totalCost(lot.land, g4, cp);
+  const cost4 = totalCost(lot.land, g4, units4, cp);
   const mkt4 = fp * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
   const rev4 = mkt4 * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
   const b6 = building(fp, g.storiesHi, g.unitNsf, g, ok6);
   const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
-  const cost6 = totalCost(lot.land, g6, cp);
+  const cost6 = totalCost(lot.land, g6, units6, cp);
   const mkt6 = ok6 ? fp * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) : 0;
 
   // ---- rental (same envelope, rental unit size)
@@ -158,7 +205,7 @@ export function proForma(lot, s, g, opts = {}) {
       gsf: tall ? g6 : g4,
       nsf: (tall ? g6 : g4) * (tall ? e6 : e4),
       poc,
-      viable: fp > 0 && poc >= g.hurdle ? 1 : 0,
+      viable: fp > 0 && poc >= reqPoc(tall ? cost6 : cost4, g) ? 1 : 0,
       izShare: tall ? iz[k] : 0,
       profit: tall ? rev6 - cost6 : rev4 - cost4,
       cost: tall ? cost6 : cost4,
@@ -417,10 +464,14 @@ export const VARIABLES = {
   equityRate: { label: "Cost of equity", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.equityRate = v; }, get: (p) => p.globals.equityRate },
   ltc: { label: "Construction leverage (loan to cost)", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.ltc = v; }, get: (p) => p.globals.ltc },
   landLtv: { label: "Land debt share", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.landLtv = v; }, get: (p) => p.globals.landLtv },
-  buildMonths: { label: "Construction period", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.buildMonths = v; }, get: (p) => p.globals.buildMonths },
+  bmLarge: { label: "Construction months, larger projects", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.bmLarge = v; }, get: (p) => p.globals.bmLarge },
+  bmSmall: { label: "Construction months, small projects", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.bmSmall = v; }, get: (p) => p.globals.bmSmall },
+  permitMonths: { label: "Permitting period", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.permitMonths = v; }, get: (p) => p.globals.permitMonths },
   price: { label: "Sale prices (all zips, % of input)", unit: "pctx", scope: "global",
     set: (p, s, v, base) => { for (const z in p.zips) { p.zips[z].above = base.zips[z].above * v; p.zips[z].below = base.zips[z].below * v; } },
     get: () => 1 },
+  minProfit: { label: "Minimum developer profit ($)", unit: "usd", scope: "global", set: (p, s, v) => { p.globals.minProfit = v; }, get: (p) => p.globals.minProfit },
+  minProfitPct: { label: "Minimum developer profit (% of cost)", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.minProfitPct = v; }, get: (p) => p.globals.minProfitPct },
   hurdle: { label: "Profit-on-cost hurdle", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.hurdle = v; }, get: (p) => p.globals.hurdle },
   unitNsf: { label: "Average unit size", unit: "sf", scope: "global", set: (p, s, v) => { p.globals.unitNsf = v; }, get: (p) => p.globals.unitNsf },
   saleCost: { label: "Sales cost", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.saleCost = v; }, get: (p) => p.globals.saleCost },

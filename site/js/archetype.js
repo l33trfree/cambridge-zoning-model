@@ -1,6 +1,6 @@
 // Archetype explorer: one representative lot, two setback envelopes side by side,
 // basement + 4 stories (no inclusionary) vs basement + 6 stories (inclusionary).
-import { lowerMin, proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity } from "./engine.js";
+import { lowerMin, proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity, reqPoc, residualLand, testLabel } from "./engine.js";
 import { fmt, esc, lineChart } from "./charts.js";
 import { breakEvenIZ, COLORS, bindingNote } from "./ask.js";
 
@@ -81,8 +81,8 @@ export function evalLot(lot, s, p, caseKey, force6) {
     ? { stories: p.globals.storiesHi, gsf: r.hi.gsf, eff: r.hi.eff, nsf: r.hi.gsf * r.hi.eff, units: r.hi.units, izUnits: Math.round(r.hi.units * iz), mkt: r.hi.mkt, izLoss: r.hi.mkt * iz * p.globals.izDisc, rev: rev6, cost: r.hi.cost, profit: rev6 - r.hi.cost, poc: c.poc6 }
     : null;
   for (const o of [opt4, opt6]) if (o) {
-    o.viable = r.fp > 0 && o.poc >= p.globals.hurdle;
-    o.rlv = (o.rev / (1 + p.globals.hurdle) - o.gsf * r.cp.kB) / r.cp.kL; // residual land value
+    o.viable = r.fp > 0 && o.poc >= reqPoc(o.cost, p.globals);
+    o.rlv = residualLand(o.rev, o.gsf, o.units, r.cp, p.globals); // residual land value
   }
   // rental options on the same envelope
   const g = p.globals, rr6 = r.rental[caseKey].r6;
@@ -90,7 +90,7 @@ export function evalLot(lot, s, p, caseKey, force6) {
   const ropt6 = r.rhi.gsf > 0 ? { stories: g.storiesHi, ...r.rhi, ...rr6, izUnits: Math.round(r.rhi.units * iz) } : null;
   for (const o of [ropt4, ropt6]) if (o) {
     o.viable = r.fp > 0 && o.pass;
-    o.rlv = (o.rev / (1 + g.rentHurdle) - o.gsf * r.cp.kB) / r.cp.kL;
+    o.rlv = residualLand(o.rev, o.gsf, o.units, r.cp, g, g.rentHurdle);
   }
   return { r, fp: r.fp, opt4, opt6, ropt4, ropt6, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
 }
@@ -107,7 +107,7 @@ export function lotSweep(lot, baseS, p, caseKey, varKey, xs, force6) {
   return xs.map((x) => {
     const s = clone(baseS); setters[varKey](s, x);
     const e = evalLot(lot, s, p, caseKey, force6);
-    return { x, e4: e.opt4.eff, fp: e.fp, u4: e.opt4.units, u6: e.opt6 ? e.opt6.units : 0, p4: e.opt4.poc, p6: e.opt6 ? e.opt6.poc : null, best: e.best };
+    return { x, e4: e.opt4.eff, fp: e.fp, u4: e.opt4.units, u6: e.opt6 ? e.opt6.units : 0, p4: e.opt4.poc, p6: e.opt6 ? e.opt6.poc : null, h4: reqPoc(e.opt4.cost, p.globals), h6: e.opt6 ? reqPoc(e.opt6.cost, p.globals) : null, best: e.best };
   });
 }
 
@@ -135,9 +135,9 @@ export function renderLotSweep(host, lot, baseS, p, caseKey, varKey, force6) {
   for (const d of drops.filter((d) => d.h === 4)) marks.push({ x: d.x });
   const cross = [];
   for (let i = 1; i < rows.length; i++) {
-    const v0 = rows[i - 1].p4 >= p.globals.hurdle, v1 = rows[i].p4 >= p.globals.hurdle;
+    const v0 = rows[i - 1].p4 >= rows[i - 1].h4, v1 = rows[i].p4 >= rows[i].h4;
     if (v0 && !v1) cross.push({ x: rows[i].x, h: 4 });
-    if (rows[i - 1].p6 != null && rows[i].p6 != null && rows[i - 1].p6 >= p.globals.hurdle && rows[i].p6 < p.globals.hurdle) cross.push({ x: rows[i].x, h: 6 });
+    if (rows[i - 1].p6 != null && rows[i].p6 != null && rows[i - 1].p6 >= rows[i - 1].h6 && rows[i].p6 < rows[i].h6) cross.push({ x: rows[i].x, h: 6 });
   }
   const unb = rows.find((r) => r.fp === 0 && rows[0].fp > 0);
   const fpL = live.length > 2 ? linearity(live.map((r) => r.x), live.map((r) => r.fp)) : null;
@@ -148,8 +148,8 @@ export function renderLotSweep(host, lot, baseS, p, caseKey, varKey, force6) {
   if (d4.length) bullets.push(`Units are a <b>step function</b>. The ${p.globals.storiesLo}-story building loses a unit at ${d4.slice(0, 8).map((d) => `${d.x} ft (${d.from}→${d.to})`).join(", ")}${d4.length > 8 ? "…" : ""}.`);
   const d6 = drops.filter((d) => d.h === 6);
   if (show6 && d6.length) bullets.push(`The ${p.globals.storiesHi}-story building loses a unit at ${d6.slice(0, 8).map((d) => `${d.x} ft (${d.from}→${d.to})`).join(", ")}${d6.length > 8 ? "…" : ""}.`);
-  if (cross.length) bullets.push(`Viability threshold (${fmt.pct(p.globals.hurdle)} profit on cost) is crossed at ${cross.map((c) => `${c.x} ft for ${c.h} stories`).join(" and ")}.`);
-  else if (rows[0].p4 < p.globals.hurdle) bullets.push(`Even at ${rows[0].x} ft this lot does not clear the ${fmt.pct(p.globals.hurdle)} hurdle at ${p.globals.storiesLo} stories.`);
+  if (cross.length) bullets.push(`Viability threshold (${testLabel(p.globals).replace(/^P/, "p")}) is crossed at ${cross.map((c) => `${c.x} ft for ${c.h} stories`).join(" and ")}.`);
+  else if (rows[0].p4 < rows[0].h4) bullets.push(`Even at ${rows[0].x} ft this lot does not pass the test (${testLabel(p.globals).replace(/^P/, "p")}) at ${p.globals.storiesLo} stories.`);
   const effJump = rows.find((r, i) => i > 0 && r.fp > 0 && r.e4 > rows[i - 1].e4);
   if (effJump) bullets.push(`At <b>${effJump.x} ft</b> the ${p.globals.storiesLo}-story building drops under ${fmt.int(p.globals.smallGsf)} gross sf / ${p.globals.smallUnits} units and is treated as a small building (${fmt.pct(p.globals.effSmall)} efficiency instead of ${fmt.pct(p.globals.effLarge)}), so profit on cost jumps back up — a threshold, not a smooth curve.`);
   const bn = bindingNote(varKey === "sideEach" ? "sideMinOnly" : varKey, baseS, "this envelope");
@@ -166,7 +166,9 @@ export function renderLotSweep(host, lot, baseS, p, caseKey, varKey, force6) {
   lineChart(host.querySelector("#lsU"), { height: 170, series: us, xFmt, yFmt: (v) => fmt.int(v) });
   const ps = [{ name: `${p.globals.storiesLo} stories`, color: COLORS.cur, pts: live.map((r) => [r.x, r.p4]) }];
   if (show6) ps.push({ name: `${p.globals.storiesHi} stories, IZ ${fmt.pct(p.globals["iz" + caseKey])}`, color: COLORS.prop, pts: live.filter((r) => r.p6 != null).map((r) => [r.x, r.p6]) });
-  lineChart(host.querySelector("#lsP"), { height: 170, series: ps, xFmt, yFmt: (v, t) => fmt.pct(v, t ? 1 : 0), yZero: false, hline: { y: p.globals.hurdle, label: "hurdle" } });
+  const minT = p.globals.profitTest === "min";
+  if (minT) ps.push({ name: "Required profit on cost (4 st)", color: "#8a8f98", dash: true, pts: live.map((r) => [r.x, r.h4]) });
+  lineChart(host.querySelector("#lsP"), { height: 170, series: ps, xFmt, yFmt: (v, t) => fmt.pct(v, t ? 1 : 0), yZero: false, hline: minT ? null : { y: p.globals.hurdle, label: "hurdle" } });
 }
 
 export { breakEvenIZ, unitMix, DEFAULT_UNIT_TYPES };

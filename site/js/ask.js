@@ -1,6 +1,6 @@
 // "Ask the model": turns a plain-English sensitivity question into model runs and a written answer.
 // Everything runs locally against the engine; no AI service is called.
-import { costParams,
+import { costParams, reqPoc, testLabel,
   VARIABLES, CASES, TENURES, quantile, TENURE_LABEL, evalScenario, STATUS, clone, sweep, compare, linearity, goalSeek, includedMask, aggregate, proForma, areaArchetypes,
 } from "./engine.js";
 import { fmt, fmtUnit, esc } from "./charts.js";
@@ -11,12 +11,12 @@ const RANGES = {
   sideTotal: [10, 25, 1], sideEach: [3, 12, 0.5], depthTotal: [15, 35, 1], front: [0, 20, 1], rear: [0, 20, 1],
   allAround: [3, 12, 0.5], cov: [0.5, 0.9, 0.01], minDim: [8, 25, 1], izA: [0, 0.3, 0.01], izB: [0, 0.3, 0.01],
   izAll: [0, 0.3, 0.01], izDisc: [0.3, 1, 0.05], lotThresh: [2500, 10000, 250], storiesHi: [5, 8, 1], storiesLo: [3, 5, 1],
-  hard: [275, 475, 10], soft: [100, 200, 5], price: [0.8, 1.2, 0.02], hurdle: [0.05, 0.25, 0.01], unitNsf: [600, 1500, 50],
+  minProfit: [250000, 2500000, 250000], minProfitPct: [0, 0.15, 0.01], hard: [275, 475, 10], soft: [100, 200, 5], price: [0.8, 1.2, 0.02], hurdle: [0.05, 0.25, 0.01], unitNsf: [600, 1500, 50],
   landPrem: [-0.3, 0.3, 0.02], effLarge: [0.7, 0.9, 0.01], saleCost: [0, 0.08, 0.005], sideMinOnly: [3, 12, 0.5],
   rent: [0.8, 1.5, 0.02], capRate: [0.035, 0.07, 0.0025], opexUnit: [6000, 20000, 500], vacancy: [0.02, 0.1, 0.005],
   rentUnitNsf: [500, 1300, 25], izRentDisc: [0.2, 0.7, 0.05], rentHurdle: [0.05, 0.25, 0.01],
   devSoft: [40, 150, 5], prime: [0.04, 0.1, 0.0025], equityRate: [0.08, 0.25, 0.01], ltc: [0.4, 0.85, 0.05],
-  landLtv: [0, 0.9, 0.05], buildMonths: [9, 30, 1],
+  landLtv: [0, 0.9, 0.05], bmLarge: [12, 36, 1], bmSmall: [9, 24, 1], permitMonths: [0, 18, 1],
 };
 
 const VAR_RULES = [
@@ -25,7 +25,9 @@ const VAR_RULES = [
   [/rental hurdle/, "rentHurdle"],
   [/prime|interest|debt (cost|rate)|loan rate/, "prime"], [/(cost of )?equity|investor return/, "equityRate"],
   [/land (debt|loan|leverage|financ)/, "landLtv"], [/leverage|loan.to.cost|ltc/, "ltc"],
-  [/construction (period|time|months|schedule)|build time|months/, "buildMonths"], [/\brents?\b|rental income/, "rent"],
+  [/permit(ting)? (period|time|months)|entitlement/, "permitMonths"],
+  [/small(er)? project.*(month|construction)|construction.*small/, "bmSmall"],
+  [/construction (period|time|months|schedule)|build time|months/, "bmLarge"], [/\brents?\b|rental income/, "rent"],
   [/all (four )?(sides|around)|uniform|every side/, "allAround"],
   [/front ?(\+|and|plus|&) ?rear|depth setback|front-rear|front\/rear/, "depthTotal"],
   [/side/, (t) => (/each|per side|one side/.test(t) ? "sideEach" : "sideTotal")],
@@ -39,6 +41,7 @@ const VAR_RULES = [
   [/soft cost|development cost/, (t) => (/flat|workbook/.test(t) ? "soft" : "devSoft")],
   [/sales cost|brokerage/, "saleCost"],
   [/price|sale|market|revenue|\$\/sf/, "price"],
+  [/minimum profit|min profit|developer (profit|fee|margin)|\$1m|million/, (t) => (/%|percent|share/.test(t) ? "minProfitPct" : "minProfit")],
   [/hurdle|return|margin|profit/, "hurdle"],
   [/unit size|average unit|unit sf|smaller units|bigger units/, "unitNsf"],
   [/land|assessed|acquisition/, "landPrem"],
@@ -278,7 +281,7 @@ export function breakEvenIZ(lot, s, g, force6 = true) {
   if (!(r.hi.gsf > 0)) return { r, tie: null, hurdle: null };
   const sc = 1 - g.saleCost;
   const solve = (targetPoc) => (1 - ((1 + targetPoc) * r.hi.cost) / (r.hi.mkt * sc)) / g.izDisc;
-  return { r, tie: solve(Math.max(r.lo.poc, -1)), hurdle: solve(g.hurdle) };
+  return { r, tie: solve(Math.max(r.lo.poc, -1)), hurdle: solve(reqPoc(r.hi.cost, g)) };
 }
 
 function izBreakEven(ctx, t, k) {
@@ -301,9 +304,9 @@ function izBreakEven(ctx, t, k) {
   const prop5 = rows.find((r) => r.sc === "proposed" && Math.abs(r.a.area - 5000) < 1) || rows.find((r) => r.sc === "proposed");
   return {
     title: "Inclusionary share at which 6 stories pays",
-    html: `<p>For a median-shaped lot of each size (median land value per sf of lots that size), the inclusionary share at which basement + ${p.globals.storiesHi} stories <i>ties</i> basement + ${p.globals.storiesLo} stories on profit on cost, and the share at which 6 stories still clears the ${fmt.pct(p.globals.hurdle)} hurdle. Inclusionary units sell at ${fmt.pct(1 - p.globals.izDisc)} of market.</p>
+    html: `<p>For a median-shaped lot of each size (median land value per sf of lots that size), the inclusionary share at which basement + ${p.globals.storiesHi} stories <i>ties</i> basement + ${p.globals.storiesLo} stories on profit on cost, and the share at which 6 stories still passes the viability test (${testLabel(p.globals).replace(/^P/, "p")}). Inclusionary units sell at ${fmt.pct(1 - p.globals.izDisc)} of market.</p>
       ${prop5 ? `<p>On the ${esc(prop5.a.label)} under proposed zoning, 6 stories beats 4 stories only below <b>${pc(prop5.be.tie)}</b> inclusionary.</p>` : ""}
-      ${["current", "proposed"].map((sc) => `<h4>${sc === "current" ? "Current zoning" : "Proposed zoning"}</h4><div class="scroll"><table class="mini"><tr><th>Lot</th><th>4-story POC</th><th>6 ties 4 below</th><th>6 clears hurdle below</th></tr>${rows.filter((r) => r.sc === sc).map(fmtRow).join("")}</table></div>`).join("")}
+      ${["current", "proposed"].map((sc) => `<h4>${sc === "current" ? "Current zoning" : "Proposed zoning"}</h4><div class="scroll"><table class="mini"><tr><th>Lot</th><th>4-story POC</th><th>6 ties 4 below</th><th>6 passes test below</th></tr>${rows.filter((r) => r.sc === sc).map(fmtRow).join("")}</table></div>`).join("")}
       <p class="muted">Ignores the ${fmt.int(p.globals.lotThresh)} sf minimum lot for 6 stories so smaller lots can be compared. Today's cases: A ${fmt.pct(p.globals.izA)}, B ${fmt.pct(p.globals.izB)}, C ${fmt.pct(p.globals.izC)}.</p>`,
   };
 }
@@ -355,8 +358,8 @@ function whyLost(ctx, k) {
     fpChg.push(B.fp[i] / A.fp[i] - 1);
     pocA.push(A.cases[k].poc[i]); pocB.push(B.cases[k].poc[i]);
     const land = P.av[i] * (1 + g.landPrem);
-    landShareA.push(land * cpq.kL / (land * cpq.kL + A.cases[k].gsf[i] * cpq.kB));
-    landShareB.push(land * cpq.kL / (land * cpq.kL + B.cases[k].gsf[i] * cpq.kB));
+    { const c = cpq.at(A.cases[k].units[i]); landShareA.push(land * c.kL / (land * c.kL + A.cases[k].gsf[i] * c.kB)); }
+    { const c = cpq.at(B.cases[k].units[i]); landShareB.push(land * c.kL / (land * c.kL + B.cases[k].gsf[i] * c.kB)); }
     unitsDrop.push(A.cases[k].units[i] - B.cases[k].units[i]);
   }
   const s = c.cases[k];
@@ -364,11 +367,11 @@ function whyLost(ctx, k) {
   const ten = g.tenure || "condo";
   return {
     title: `Why ${s.lost.toLocaleString("en-US")} parcels lose viability`,
-    html: `<p>A parcel is viable when profit on cost clears the ${fmt.pct(ten === "rental" ? g.rentHurdle : g.hurdle)} hurdle. Profit on cost = revenue ÷ (land + building cost) − 1. Smaller setbacks-allowed footprints shrink revenue and building cost together, but <b>land cost (the assessed value) stays fixed</b>, so every lost square foot raises land cost per buildable foot.</p>
+    html: `<p>A parcel is viable when it passes the test: ${testLabel(g, ten === "rental" ? g.rentHurdle : g.hurdle).replace(/^P/, "p")}${g.costMode === "itemized" ? ", after interest, fees and the equity return" : ""}. Profit on cost = revenue ÷ total cost − 1. Smaller setbacks-allowed footprints shrink revenue and building cost together, but <b>land cost (the assessed value) stays fixed</b>, so every lost square foot raises land cost per buildable foot.</p>
     <ul>
       <li><b>${fmt.int(unb)}</b> of the ${fmt.int(s.lost)} lost parcels become <b>unbuildable</b>: after setbacks, the buildable width or depth falls under the ${ft(sP.minDim)} minimum${unbW ? ` (${fmt.int(unbW)} of them on width, from the wider ${ft(Math.max(sP.sideSum, 2 * sP.sideMin))} side setbacks)` : ""}.</li>
       <li><b>${fmt.int(squeezed)}</b> can still fit a building but are <b>squeezed under the hurdle</b>. Footprint change: median ${mr(fpChg, (v) => fmt.pct(v))}. Profit on cost falls from a median ${mr(pocA, (v) => fmt.pct(v, 1))} to ${mr(pocB, (v) => fmt.pct(v, 1))}. Land as a share of total cost rises from ${mr(landShareA, (v) => fmt.pct(v))} to ${mr(landShareB, (v) => fmt.pct(v))}. Units lost per parcel: median ${mr(unitsDrop, fmt.int)}.</li>
-      <li>These were marginal lots: under current zoning their median profit on cost was ${fmt.pct(mA, 1)}, only ${fmt.pct(mA - g.hurdle, 1)} above the hurdle, so a ${fmt.pct(-mFp)} cut in floor area is enough to tip them.</li>
+      <li>These were marginal lots: under current zoning their median profit on cost was ${fmt.pct(mA, 1)}, only ${fmt.pct(mA - (g.profitTest === "min" ? g.minProfitPct : g.hurdle), 1)} above ${g.profitTest === "min" ? "the 5%-of-cost floor" : "the hurdle"}, so a ${fmt.pct(-mFp)} cut in floor area is enough to tip them.</li>
     </ul>
     <p class="muted">Ask "which proposed change does the most damage?" to split this by rule.</p>`,
   };
@@ -462,7 +465,7 @@ export const PRESETS = [
   "What hard cost would restore today's viable parcel count under the proposal?",
   "How sensitive is viability to sale prices ±20%?",
   "What minimum lot size for 6 stories adds the most units? Sweep 3,000 to 8,000 sf",
-  "What if the hurdle were 10%?",
+  "What if the minimum developer profit were $500k?",
 ];
 
 export function ask(question, ctx) {

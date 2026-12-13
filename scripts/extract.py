@@ -174,8 +174,16 @@ cost_rows = [
     ("ltc", 0.70, "Construction leverage (loan to hard + soft cost)", "pct", "Share of hard + development soft cost funded by the construction loan."),
     ("landLtv", 0.75, "Land acquisition debt share", "pct", "Share of the land price funded by debt."),
     ("equityRate", 0.18, "Cost of equity (per year)", "pct", "Return charged on the equity share, compounded over the hold."),
+    ("profitTest", "min", "Viability test", "choice", "min = profit after all financing costs >= the greater of the $ minimum and the % of total cost (default); poc = the workbook's profit-on-cost hurdle."),
+    ("minProfit", 1000000, "Minimum developer profit ($)", "usd", "Profit required on top of interest, fees and the equity return."),
+    ("minProfitPct", 0.05, "Minimum developer profit (% of total cost)", "pct", "The greater of this and the $ minimum applies."),
     ("eqInCost", 1, "Count the equity return as a cost", "choice", "1 = equity's required return is a project cost (then the hurdle is profit above it); 0 = only debt costs count."),
-    ("buildMonths", 18, "Construction period (months)", "mo", "Construction loan drawn evenly over this period (average balance 50%)."),
+    ("siteMonths", 6, "Site studies (months)", "mo", "Pre-development: survey, geotech, design. Land and design spend carried, no construction loan yet."),
+    ("permitMonths", 6, "Permitting (months)", "mo", "Pre-development: zoning and building permits."),
+    ("bmSmall", 15, "Construction months, small projects", "mo", "For buildings up to the small-project unit count. Construction loan drawn evenly (average balance half)."),
+    ("projSmall", 9, "Small project: up to this many units", "units", "9-unit buildings take the small-project schedule."),
+    ("bmLarge", 24, "Construction months, larger projects", "mo", "For buildings at or above the larger-project unit count; linear in between."),
+    ("projLarge", 10, "Larger project: from this many units", "units", "10 = a step at 10 units. Raise it (e.g. 20) to phase the schedule in gradually."),
     ("sellMonths", 6, "Sell-out or lease-up period (months)", "mo", "Loans fully outstanding until units close or the rental stabilizes."),
 ]
 for key, val, label, unit, note in cost_rows:

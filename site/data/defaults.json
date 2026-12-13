@@ -62,8 +62,16 @@
   "ltc": 0.7,
   "landLtv": 0.75,
   "equityRate": 0.18,
+  "profitTest": "min",
+  "minProfit": 1000000,
+  "minProfitPct": 0.05,
   "eqInCost": 1,
-  "buildMonths": 18,
+  "siteMonths": 6,
+  "permitMonths": 6,
+  "bmSmall": 15,
+  "projSmall": 9,
+  "bmLarge": 24,
+  "projLarge": 10,
   "sellMonths": 6
  },
  "zips": {
@@ -418,15 +426,55 @@
    "unit": "pct",
    "note": "Return charged on the equity share, compounded over the hold."
   },
+  "profitTest": {
+   "label": "Viability test",
+   "unit": "choice",
+   "note": "min = profit after all financing costs >= the greater of the $ minimum and the % of total cost (default); poc = the workbook's profit-on-cost hurdle."
+  },
+  "minProfit": {
+   "label": "Minimum developer profit ($)",
+   "unit": "usd",
+   "note": "Profit required on top of interest, fees and the equity return."
+  },
+  "minProfitPct": {
+   "label": "Minimum developer profit (% of total cost)",
+   "unit": "pct",
+   "note": "The greater of this and the $ minimum applies."
+  },
   "eqInCost": {
    "label": "Count the equity return as a cost",
    "unit": "choice",
    "note": "1 = equity's required return is a project cost (then the hurdle is profit above it); 0 = only debt costs count."
   },
-  "buildMonths": {
-   "label": "Construction period (months)",
+  "siteMonths": {
+   "label": "Site studies (months)",
    "unit": "mo",
-   "note": "Construction loan drawn evenly over this period (average balance 50%)."
+   "note": "Pre-development: survey, geotech, design. Land and design spend carried, no construction loan yet."
+  },
+  "permitMonths": {
+   "label": "Permitting (months)",
+   "unit": "mo",
+   "note": "Pre-development: zoning and building permits."
+  },
+  "bmSmall": {
+   "label": "Construction months, small projects",
+   "unit": "mo",
+   "note": "For buildings up to the small-project unit count. Construction loan drawn evenly (average balance half)."
+  },
+  "projSmall": {
+   "label": "Small project: up to this many units",
+   "unit": "units",
+   "note": "9-unit buildings take the small-project schedule."
+  },
+  "bmLarge": {
+   "label": "Construction months, larger projects",
+   "unit": "mo",
+   "note": "For buildings at or above the larger-project unit count; linear in between."
+  },
+  "projLarge": {
+   "label": "Larger project: from this many units",
+   "unit": "units",
+   "note": "10 = a step at 10 units. Raise it (e.g. 20) to phase the schedule in gradually."
   },
   "sellMonths": {
    "label": "Sell-out or lease-up period (months)",
