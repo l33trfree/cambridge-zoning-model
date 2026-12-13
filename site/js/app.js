@@ -295,7 +295,7 @@ function renderOverview() {
   const ct = E.CASES.map((k) => ({ k, s: cmp.cases[k] }));
   const METR = [["Viable parcels", "viable", fmt.int], ["Units on viable parcels", "units", fmt.int], ["Gross sf (incl. basement)", "gsf", (v) => fmt.int(v)], ["Net saleable sf", "nsf", (v) => fmt.int(v)]];
   const pctChg = (a, b) => (a ? ((b - a) / a) : 0);
-  $("#chgTable").innerHTML = `<thead><tr><th>Case / metric</th><th>Current zoning</th><th>Proposed zoning</th><th>Change</th><th>% change</th></tr></thead>` +
+  $("#chgTable").innerHTML = `<thead><tr><th>Case / metric</th><th>Before (current zoning)</th><th>With CDD proposed changes</th><th>Change</th><th>% change</th></tr></thead>` +
     ct.map(({ k, s }) => `<tbody class="${k === caseKey ? "act" : ""}"><tr class="grp"><th colspan="5">Case ${k} · ${fmt.pct(caseIZ(k))} inclusionary on ${p.globals.storiesHi}-story buildings</th></tr>` +
       METR.map(([l, m, f]) => { const a = s[m + "Cur"], b = s[m + "Prop"], d = b - a; const cls = d < 0 ? "neg" : d > 0 ? "pos" : "";
         return `<tr><td>${l}</td><td>${f(a)}</td><td>${f(b)}</td><td class="${cls}">${d > 0 ? "+" : d < 0 ? "−" : ""}${f(Math.abs(d))}</td><td class="${cls}">${a ? (d > 0 ? "+" : d < 0 ? "−" : "") + (Math.abs(pctChg(a, b)) * 100).toFixed(1) + "%" : "–"}</td></tr>`; }).join("") + "</tbody>").join("");
