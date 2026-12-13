@@ -263,13 +263,13 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["overview", "archetypes", "map", "parcels", "method"];
-function currentView() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "overview"; }
+const VIEWS = ["overview", "address", "archetypes", "map", "parcels", "method"];
+function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
 function renderView() {
   const v = currentView();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ overview: renderOverview, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {} })[v]();
+  ({ overview: renderOverview, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {} })[v]();
 }
 
 function hbars(rows, f) {
@@ -346,6 +346,156 @@ document.addEventListener("click", (ev) => {
   ui.arch = { w: P.w[i], d: P.d[i], area: P.area[i], zip: P.zip[i], land: P.av[i], label: P.addr[i] || P.id[i], kind: "parcel", count: 1, idx: [i] };
   location.hash = "#archetypes";
 });
+
+// ------------------------------------------------------------------ address lookup
+const ABBR = { street: "st", avenue: "ave", av: "ave", road: "rd", place: "pl", terrace: "ter", court: "ct", lane: "ln", square: "sq", circle: "cir",
+  parkway: "pkwy", drive: "dr", boulevard: "blvd", highway: "hwy", north: "n", south: "s", east: "e", west: "w", mount: "mt", saint: "st" };
+const normAddr = (t) => String(t || "").toLowerCase().replace(/[.,#]/g, " ").split(/\s+/).filter(Boolean).filter((w) => !/^(cambridge|ma|massachusetts|0213\d|0214\d|usa)$/.test(w)).map((w) => ABBR[w] || w);
+let addrIdx = null;
+function addrIndex() {
+  if (!addrIdx) addrIdx = Array.from({ length: P.n }, (_, i) => ({ i, toks: normAddr(P.addr[i]), id: P.id[i].toLowerCase() }));
+  return addrIdx;
+}
+function numRange(t) { const m = /^(\d+)[a-z]?(?:-(\d+)[a-z]?)?$/.exec(t || ""); return m ? [+m[1], m[2] ? +m[2] : +m[1]] : null; }
+function searchAddr(q, n = 8) {
+  const qt = normAddr(q);
+  if (!qt.length) return { hits: [], near: false };
+  const qid = q.trim().toLowerCase();
+  const qNum = /^\d/.test(qt[0]) ? qt[0] : null, qn = qNum ? parseInt(qNum) : null;
+  const words = qNum ? qt.slice(1) : qt;
+  const exact = [], street = [];
+  for (const r of addrIndex()) {
+    if (r.id === qid) { exact.push({ i: r.i, s: 1000 }); continue; }
+    let s = 0, ok = true;
+    for (const w of words) {
+      const hit = r.toks.slice(1).some((t) => t === w) ? 2 : r.toks.some((t) => t.startsWith(w)) ? 1 : 0;
+      if (!hit) { ok = false; break; }
+      s += hit;
+    }
+    if (!ok) continue;
+    const rg = numRange(r.toks[0]);
+    if (qNum == null) { exact.push({ i: r.i, s, d: rg ? rg[0] : 1e9 }); continue; }
+    if (r.toks[0] === qNum) exact.push({ i: r.i, s: s + 3, d: 0 });
+    else if (rg && qn >= rg[0] && qn <= rg[1]) exact.push({ i: r.i, s: s + 2, d: 0 });
+    else if (r.toks[0] && r.toks[0].startsWith(qNum)) exact.push({ i: r.i, s: s + 1, d: rg ? rg[0] : 1e9 });
+    else street.push({ i: r.i, s, d: rg ? Math.abs(rg[0] - qn) : 1e9 });
+  }
+  const sorter = (a, b) => b.s - a.s || a.d - b.d;
+  if (exact.length) return { hits: exact.sort(sorter).slice(0, n).map((o) => o.i), near: false };
+  return { hits: street.sort(sorter).slice(0, n).map((o) => o.i), near: street.length > 0 };
+}
+let adSel = -1, adHits = [];
+function adSuggest() {
+  const q = $("#adQ").value;
+  const res = q.trim().length >= 2 ? searchAddr(q) : { hits: [], near: false };
+  adHits = res.hits;
+  adSel = adHits.length ? 0 : -1;
+  const ul = $("#adList");
+  ul.hidden = !adHits.length && !q.trim();
+  ul.innerHTML = (res.near ? `<li class="m">That number isn't on the C-1 list. Nearest on this street:</li>` : "") + (adHits.length ? adHits.map((i, k) => `<li role="option" data-adi="${i}" aria-selected="${k === adSel}"><span>${esc(P.addr[i] || P.id[i])}</span><span class="m">${esc(P.zip[i])} · ${esc(P.classes[P.cls[i]])} · ${fmt.int(P.area[i])} sf</span></li>`).join("")
+    : (q.trim().length >= 2 ? `<li class="m">No C-1 parcel matches. Only parcels in the workbook's C-1 list are searchable.</li>` : ""));
+}
+function adPick(i) { $("#adList").hidden = true; location.hash = `#address/${encodeURIComponent(P.id[i])}`; }
+
+function renderAddress() {
+  const q = $("#adQ");
+  if (!q.dataset.bound) {
+    q.dataset.bound = 1;
+    q.addEventListener("input", adSuggest);
+    q.addEventListener("keydown", (ev) => {
+      const ul = $("#adList");
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        if (!adHits.length) return;
+        ev.preventDefault();
+        adSel = (adSel + (ev.key === "ArrowDown" ? 1 : -1) + adHits.length) % adHits.length;
+        $$("li[data-adi]", ul).forEach((li, k) => li.setAttribute("aria-selected", k === adSel));
+      } else if (ev.key === "Enter") { if (adSel >= 0) adPick(adHits[adSel]); }
+      else if (ev.key === "Escape") ul.hidden = true;
+    });
+    $("#adList").addEventListener("mousedown", (ev) => { const li = ev.target.closest("[data-adi]"); if (li) { ev.preventDefault(); adPick(+li.dataset.adi); } });
+    q.addEventListener("blur", () => setTimeout(() => ($("#adList").hidden = true), 150));
+  }
+  const id = decodeURIComponent(location.hash.split("/")[1] || "");
+  const i = id ? P.id.indexOf(id) : -1;
+  if (i < 0) {
+    $("#adOut").innerHTML = `<p class="muted">Try ${["Hancock St", "Fayerweather St", "Antrim St"].map((s) => `“${s}”`).join(", ")}, or a GIS ID like ${esc(P.id[1])}.</p>`;
+    return;
+  }
+  if (document.activeElement !== q) q.value = P.addr[i] || P.id[i];
+  $("#adOut").innerHTML = addressReport(i);
+}
+
+function addressReport(i) {
+  const g = p.globals, z = p.zips[P.zip[i]];
+  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], land: P.av[i] * (1 + g.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
+  const included = cmp.status[caseKey][i] !== E.STATUS.EXCLUDED;
+  const flag = P.flags[P.flag[i]];
+  const iz = caseIZ(caseKey);
+  const sc = [["Current zoning", p.scenarios.current], ["Proposed zoning", p.scenarios.proposed]].map(([name, s]) => {
+    const e = AR.evalLot(lot, s, p, caseKey, false);
+    const opts = [
+      { k: `Condo · ${g.storiesLo} st + bsmt`, o: e.opt4, h: 4, t: "condo" },
+      { k: `Condo · ${g.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}`, o: e.opt6, h: 6, t: "condo" },
+      { k: `Rental · ${g.storiesLo} st + bsmt`, o: e.fp ? e.ropt4 : null, h: 4, t: "rental" },
+      { k: `Rental · ${g.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}`, o: e.ropt6, h: 6, t: "rental" },
+    ].filter((x) => x.o && x.o.gsf > 0);
+    const ten = TEN();
+    const pool = opts.filter((x) => ten === "best" || x.t === ten);
+    const best = pool.filter((x) => x.o.viable).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.sort((a, b) => b.o.poc - a.o.poc)[0] || null;
+    return { name, s, e, opts, best };
+  });
+  const cpUnits = (o) => E.costStack(lot.land, o.gsf, o.units, sc[0].e.r.cp);
+  const verdictCard = (x) => {
+    const b = x.best;
+    if (!x.e.fp) { const d = E.buildableDims(lot.w, lot.d, x.s); return `<div class="n"><div class="t">${x.name}</div><div class="b">Unbuildable</div><div class="small">Buildable ${d.bw < x.s.minDim ? `width ${d.bw.toFixed(1)} ft` : `depth ${d.bd.toFixed(1)} ft`} is under the ${x.s.minDim} ft minimum.</div></div>`; }
+    if (!b) return `<div class="n"><div class="t">${x.name}</div><div class="b">No option</div></div>`;
+    return `<div class="${b.o.viable ? "y" : "n"}"><div class="t">${x.name} · best option</div><div class="b">${b.o.viable ? "Pencils" : "Doesn't pencil"}: ${esc(b.k)}</div>
+      <div class="small">${b.o.units} units · ${fmt.int(b.o.gsf)} gsf · profit ${fmt.usd(b.o.profit)} (${fmt.pct(b.o.poc, 1)} on cost) · needs ${fmt.usd(Math.max(g.minProfit, g.minProfitPct * b.o.cost))}</div>
+      <div class="small">Land that would just pencil: <b>${fmt.usd(b.o.rlv)}</b> vs assessed ${fmt.usd(lot.land)}</div></div>`;
+  };
+  const col = (x, ci) => {
+    const b = x.best;
+    const plan = x.e.fp ? AR.sitePlan(lot, x.s, { fp: b ? (b.o.fpUsed ?? b.o.fp ?? x.e.fp) : x.e.fp, eff: b ? b.o.eff : 0.85 },
+      b ? E.unitMix(b.o.nsf ?? b.o.gsf * b.o.eff, b.o.units, ui.types) : { n: 0, counts: {} }, ui.types, { id: "ad" + ci, levels: (b ? b.h : 4) + g.bsmt })
+      : AR.sitePlan(lot, x.s, { fp: 0 }, { n: 0, counts: {} }, ui.types, { id: "ad" + ci, levels: 1 });
+    const r = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td>${x.opts.map((o) => `<td>${f(o.o, o)}</td>`).join("")}</tr>`;
+    const tbl = x.opts.length ? `<div class="scroll"><table class="opt"><tr><th></th>${x.opts.map((o) => `<th class="${o === b ? "best" : ""}">${esc(o.k)}</th>`).join("")}</tr>
+      ${r("Units", (o, m) => `${o.units}${m.h === 6 && o.izUnits ? ` (${o.izUnits} IZ)` : ""}`, "hd")}
+      ${r("Gross sf", (o) => fmt.int(o.gsf))}
+      ${r("Revenue / net value", (o) => fmt.usd(o.rev))}
+      ${r("Land", () => fmt.usd(lot.land))}
+      ${r("Hard + soft", (o) => fmt.usd(cpUnits(o).hard + cpUnits(o).soft))}
+      ${r("Interest, fees, equity", (o) => fmt.usd(cpUnits(o).interest + cpUnits(o).fees + cpUnits(o).equity))}
+      ${r("Total cost", (o) => fmt.usd(o.cost), "hd")}
+      ${r("Profit", (o) => fmt.usd(o.profit))}
+      ${r("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
+      ${r("Months", (o) => { const m = cpUnits(o).months; return m ? Math.round(m.total) : "–"; })}
+      ${r("Verdict", (o) => (o.viable ? '<span class="verdict y">✓ pencils</span>' : '<span class="verdict n">✗ no</span>'))}
+      ${r("Residual land value", (o) => fmt.usd(o.rlv))}
+    </table></div>` : "";
+    const capNote = x.e.opt4 && x.e.opt4.capped ? `<p class="small muted">The ${g.storiesLo}-story option is held under the inclusionary trigger: footprint ${fmt.int(x.e.opt4.fpUsed)} of ${fmt.int(x.e.fp)} sf allowed.</p>` : "";
+    const no6 = x.e.fp && !x.e.opt6 ? `<p class="small muted">${g.storiesHi} stories needs a ${fmt.int(g.lotThresh)} sf lot; this one is ${fmt.int(lot.area)} sf.</p>` : "";
+    return `<div class="acol"><h4 style="margin:0 0 4px">${x.name}</h4>${plan}${capNote}${no6}${tbl}</div>`;
+  };
+  const [A0, B0] = sc;
+  const change = A0.best && B0.best ? (A0.best.o.viable && !B0.best.o.viable ? "loses viability under the proposal" : !A0.best.o.viable && B0.best.o.viable ? "gains viability under the proposal" : A0.best.o.viable ? "pencils under both" : "doesn't pencil under either") : "";
+  return `<div class="adhead"><h3>${esc(P.addr[i] || P.id[i])}</h3><span class="muted">${esc(P.zip[i])} · GIS ${esc(P.id[i])} · <a href="#address/${encodeURIComponent(P.id[i])}">link to this page</a></span></div>
+    ${!included ? `<p class="warnnote">${esc(P.classes[P.cls[i]])} parcels are excluded from the citywide counts (see “Property classes counted”). The economics below are shown anyway.</p>` : ""}
+    ${flag ? `<p class="warnnote">Irregular lot (rectangularity ${P.rect[i]}): the model treats it as a ${P.w[i]} × ${P.d[i]} ft rectangle, so treat the results as rough.</p>` : ""}
+    <div class="adfacts">
+      <div><div class="k">Lot</div><div class="v">${fmt.int(P.area[i])} sf · ≈ ${P.w[i]} × ${P.d[i]} ft</div></div>
+      <div><div class="k">Use</div><div class="v">${esc(P.classes[P.cls[i]])}</div></div>
+      <div><div class="k">Existing</div><div class="v">${fmt.int(P.units0[i])} units · ${fmt.int(P.liv[i])} sf${P.yr[i] ? ` · ${P.yr[i]}` : ""}</div></div>
+      <div><div class="k">Assessed value = land cost</div><div class="v">${fmt.usd(P.av[i])}${g.landPrem ? ` → ${fmt.usd(lot.land)}` : ""} ($${fmt.int(P.av[i] / P.area[i])}/lot sf)</div></div>
+      <div><div class="k">Sale price, ${esc(P.zip[i])}</div><div class="v">$${fmt.int(lot.pa)} / $${fmt.int(lot.pb)} nsf</div></div>
+    </div>
+    <p>${change ? `This parcel <b>${change}</b>` : ""} (Case ${caseKey}: ${fmt.pct(iz)} inclusionary on ${g.storiesHi}-story buildings; ${TENURE_TXT()}).</p>
+    <div class="adverd">${sc.map(verdictCard).join("")}</div>
+    <div class="archcols">${sc.map(col).join("")}</div>
+    <div class="acts" style="margin-top:12px"><button type="button" data-arch="${i}">Open in Lot archetypes to try other setbacks</button></div>
+    <p class="small muted">Viability test: ${esc(E.testLabel(g))}, after interest, fees and the equity return. Residual land value is the most the land could cost for the best option to just pass. Change any input in the sidebar and this page updates.</p>`;
+}
+const TENURE_TXT = () => ({ condo: "condos for sale", rental: "rental", best: "the better of condo or rental" })[TEN()];
 
 // ------------------------------------------------------------------ map
 let mapPts = null, mapScale = null;

@@ -39,7 +39,7 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#overview">Overview</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
+      <a href="#overview">Overview</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
     </nav>
 
     <section id="v-overview" class="view">
@@ -85,6 +85,16 @@
       <div class="mapwrap"><canvas id="map" aria-label="Map of C-1 parcels by status"></canvas><div class="tip" id="mapTip"></div></div>
       <p class="muted small">Each dot is a C-1 parcel at its assessor point. Tap a dot for its pro forma.</p>
       <div id="mapDetail"></div>
+    </section>
+
+    <section id="v-address" class="view" hidden>
+      <h2 class="vh">Look up a property</h2>
+      <p class="muted small">Type a Cambridge address in the C-1 district to see what could be built there and whether it pays, under current zoning and the proposal, with the inputs set in the sidebar.</p>
+      <div class="addrbox">
+        <input id="adQ" type="search" autocomplete="off" placeholder="e.g. 12 Hancock St" aria-label="Property address" aria-controls="adList" aria-autocomplete="list">
+        <ul id="adList" class="adlist" role="listbox" hidden></ul>
+      </div>
+      <div id="adOut"></div>
     </section>
 
     <section id="v-parcels" class="view" hidden>
