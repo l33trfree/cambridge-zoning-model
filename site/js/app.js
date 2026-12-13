@@ -264,13 +264,13 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["overview", "insights", "address", "archetypes", "map", "parcels", "method"];
+const VIEWS = ["overview", "insights", "address", "archetypes", "map", "parcels", "method", "feedback"];
 function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
 function renderView() {
   const v = currentView();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ overview: renderOverview, insights: renderInsightsView, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {} })[v]();
+  ({ overview: renderOverview, insights: renderInsightsView, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {}, feedback: renderFeedback })[v]();
 }
 
 function hbars(rows, f) {
@@ -347,6 +347,73 @@ document.addEventListener("click", (ev) => {
   ui.arch = { w: P.w[i], d: P.d[i], area: P.area[i], zip: P.zip[i], land: P.av[i], label: P.addr[i] || P.id[i], kind: "parcel", count: 1, idx: [i] };
   location.hash = "#archetypes";
 });
+
+// ------------------------------------------------------------------ feedback
+const FB_API = "/api/feedback";
+function inputDiff() {
+  const out = {};
+  const walk = (a, b, path) => {
+    if (a && typeof a === "object") { for (const k of Object.keys(a)) walk(a[k], b ? b[k] : undefined, path ? `${path}.${k}` : k); return; }
+    if (a !== b) out[path] = { value: a, default: b };
+  };
+  for (const k of ["scenarios", "globals", "zips", "include"]) walk(p[k], D[k], k);
+  return out;
+}
+function renderFeedback() {
+  const n = Object.keys(inputDiff()).length;
+  $("#fbDiff").textContent = n ? `(${n} input${n > 1 ? "s" : ""} changed from defaults, plus Case ${caseKey})` : "(all inputs at defaults)";
+  const f = $("#fbForm");
+  if (f.dataset.bound) return;
+  f.dataset.bound = 1;
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(f);
+    const msg = String(fd.get("message") || "").trim();
+    const st = $("#fbStatus");
+    if (msg.length < 3) { st.textContent = "Please write a message first."; $("#fbMsg").focus(); return; }
+    const body = { kind: fd.get("kind"), area: fd.get("area"), message: msg, name: fd.get("name"), email: fd.get("email"), website: fd.get("website"),
+      page: location.hash, inputs: $("#fbAttach").checked ? { caseKey, tenure: p.globals.tenure, changed: inputDiff() } : null };
+    $("#fbSend").disabled = true; st.textContent = "Sending…";
+    try {
+      const r = await fetch(FB_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+      st.textContent = "Thanks — sent.";
+      $("#fbMsg").value = "";
+    } catch (e) {
+      st.textContent = /Failed to fetch|NetworkError|404|405/.test(e.message) ? "Feedback can't be sent from this copy of the site. Please use the live site." : `Couldn't send: ${e.message}`;
+    }
+    $("#fbSend").disabled = false;
+  });
+  let pw = "";
+  const load = async () => {
+    const st = $("#fbOwnStatus");
+    st.textContent = "Loading…";
+    try {
+      const r = await fetch(FB_API, { headers: { "x-feedback-password": pw } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+      const items = j.items || [];
+      st.textContent = `${items.length} submission${items.length === 1 ? "" : "s"}.`;
+      const kindL = { "model-change": "Model change", problem: "Problem", feedback: "Feedback" };
+      $("#fbList").innerHTML = items.map((it) => {
+        const ch = it.inputs && it.inputs.changed ? Object.entries(it.inputs.changed) : [];
+        return `<article class="fbitem"><div class="hd"><span><b>${esc(kindL[it.kind] || it.kind)}</b> · ${esc(it.area || "")}</span><span class="muted small">${esc(new Date(it.at).toLocaleString())}</span></div>
+          <p style="white-space:pre-wrap">${esc(it.message)}</p>
+          <p class="small muted">${esc(it.name || "anonymous")}${it.email ? ` · <a href="mailto:${esc(it.email)}">${esc(it.email)}</a>` : ""}${it.page ? ` · from ${esc(it.page)}` : ""}${it.inputs ? ` · Case ${esc(it.inputs.caseKey || "")}, ${esc(it.inputs.tenure || "")}` : ""}</p>
+          ${ch.length ? `<details><summary class="small">${ch.length} changed input${ch.length > 1 ? "s" : ""}</summary><table class="mini">${ch.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v.default))} → <b>${esc(String(v.value))}</b></td></tr>`).join("")}</table></details>` : ""}
+          <div class="acts"><button type="button" data-fbdel="${esc(it.id)}">Delete</button></div></article>`;
+      }).join("");
+    } catch (e) { st.textContent = /Failed to fetch|NetworkError/.test(e.message) ? "Can't reach the feedback service from this copy of the site." : e.message; $("#fbList").innerHTML = ""; }
+  };
+  $("#fbLogin").addEventListener("submit", (ev) => { ev.preventDefault(); pw = $("#fbPw").value; load(); });
+  $("#fbList").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-fbdel]");
+    if (!b || !confirm("Delete this submission?")) return;
+    await fetch(`${FB_API}?id=${encodeURIComponent(b.dataset.fbdel)}`, { method: "DELETE", headers: { "x-feedback-password": pw } });
+    load();
+  });
+}
 
 // ------------------------------------------------------------------ insights
 let insKey = null, insRun = 0;

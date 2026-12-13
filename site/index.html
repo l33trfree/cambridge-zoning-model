@@ -39,7 +39,7 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
+      <a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a><a href="#feedback">Feedback</a>
     </nav>
 
     <section id="v-overview" class="view">
@@ -116,6 +116,46 @@
       <div class="scroll"><table class="data stack" id="pTable"></table></div>
       <div class="pager"><button id="pPrev" type="button">Previous</button><span id="pPage"></span><button id="pNext" type="button">Next</button></div>
       <div id="pDetail"></div>
+    </section>
+
+    <section id="v-feedback" class="view" hidden>
+      <h2 class="vh">Propose a change or send feedback</h2>
+      <p class="muted small">Suggest a different assumption, a rule the model should capture, or report something that looks wrong. Submissions go privately to the site owner; they are not shown on the site.</p>
+      <form id="fbForm" class="fbform" novalidate>
+        <div class="fbrow">
+          <label class="field">Type
+            <select name="kind" id="fbKind">
+              <option value="model-change">Propose a change to the model</option>
+              <option value="problem">Report a problem or error</option>
+              <option value="feedback">General feedback</option>
+            </select></label>
+          <label class="field">About
+            <select name="area">
+              <option>Setbacks and zoning rules</option><option>Inclusionary housing</option><option>Costs and financing</option>
+              <option>Sale prices and rents</option><option>Viability test</option><option>Lot archetypes</option><option>Address lookup</option>
+              <option>Insights</option><option>Parcel data</option><option>Other</option>
+            </select></label>
+        </div>
+        <label class="field">Your proposal or feedback
+          <textarea name="message" id="fbMsg" rows="6" maxlength="5000" required placeholder="e.g. Hard costs for 4-story wood frame in Cambridge are closer to $425/gsf because…"></textarea></label>
+        <label class="fbchk"><input type="checkbox" name="attach" id="fbAttach" checked> Attach my current model inputs <span class="muted small" id="fbDiff"></span></label>
+        <div class="fbrow">
+          <label class="field">Name (optional)<input name="name" maxlength="120" autocomplete="name"></label>
+          <label class="field">Email (optional, if you'd like a reply)<input name="email" type="email" maxlength="200" autocomplete="email"></label>
+        </div>
+        <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+        <div class="acts"><button type="submit" class="primary" id="fbSend">Send</button><span id="fbStatus" class="small" aria-live="polite"></span></div>
+      </form>
+
+      <details class="fbowner" id="fbOwner">
+        <summary>Owner: view submissions</summary>
+        <form id="fbLogin" class="fbrow" style="align-items:end">
+          <label class="field">Password<input type="password" id="fbPw" autocomplete="current-password"></label>
+          <div class="acts"><button type="submit">View</button></div>
+        </form>
+        <p id="fbOwnStatus" class="small" aria-live="polite"></p>
+        <div id="fbList"></div>
+      </details>
     </section>
 
     <section id="v-method" class="view" hidden>

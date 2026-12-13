@@ -62,3 +62,12 @@ python3 scripts/extract.py model/C-1_Development_Viability_Model_v8.xlsx
 The model's own flagged guesses apply: coverage as 1 − permeable share, a 15 ft minimum buildable
 dimension, a 1,200 sf average unit, 5% sales cost and a 15% hurdle. The site adds a unit-mix split
 and a schematic floor sketch for archetypes; these are illustrations, not architectural plans.
+
+## Feedback storage (Vercel)
+
+The Feedback tab posts to `api/feedback.js`, a Vercel serverless function. It needs a Redis store:
+
+1. In the Vercel project, open **Storage** (or the Marketplace), add **Upstash for Redis**, and connect it to this project. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or the `UPSTASH_REDIS_*` equivalents).
+2. Redeploy.
+
+Submissions are listed only to someone who enters the owner password on the Feedback tab. The password is never stored in this repository (only a salted scrypt hash). To change it, set a `FEEDBACK_PASSWORD` environment variable in Vercel; it takes precedence over the built-in hash.
