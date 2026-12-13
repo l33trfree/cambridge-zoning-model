@@ -125,6 +125,7 @@ function decompose(ctx, k) {
   if (sTot(cur) !== sTot(prop) || cur.sideMin !== prop.sideMin)
     pieces.push({ label: `Sides ${sTot(cur)} → ${sTot(prop)} ft`, f: (s) => { s.sideMin = prop.sideMin; s.sideSum = prop.sideSum; } });
   if (cur.cov !== prop.cov) pieces.push({ label: `Coverage ${fmt.pct(cur.cov)} → ${fmt.pct(prop.cov)}`, f: (s) => { s.cov = prop.cov; } });
+  if ((cur.izBsmt ?? 1) !== (prop.izBsmt ?? 1)) pieces.push({ label: "Basement counts toward the 10,000 sf trigger", f: (s) => { s.izBsmt = prop.izBsmt; } });
   if (cur.minDim !== prop.minDim) pieces.push({ label: `Min. dimension ${cur.minDim} → ${prop.minDim} ft`, f: (s) => { s.minDim = prop.minDim; } });
   if (!pieces.length) return { title: "No zoning differences", html: "<p>The current and proposed scenarios have the same envelope inputs, so there is nothing to decompose. Move a proposed-zoning slider first.</p>" };
   const rows = pieces.map((pc) => {

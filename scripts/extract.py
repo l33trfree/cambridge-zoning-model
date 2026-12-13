@@ -96,6 +96,11 @@ for key, r, label, unit in scenario_rows:
     scen["proposed"][key] = num(cell(f"D{r}"))
     meta[key] = {"label": label, "unit": unit, "note": cell(f"E{r}") or ""}
 
+# Inclusionary trigger: does the basement count toward the 10,000 sf? (site addition)
+scen["current"]["izBsmt"] = 0
+scen["proposed"]["izBsmt"] = 1
+meta["izBsmt"] = {"label": "Basement counts toward the inclusionary trigger", "unit": "bool", "note": "Existing zoning excludes the basement from the 10,000 sf; the CDD proposal includes it. Caps the no-inclusionary option."}
+
 globals_rows = [
     ("izA", 14, "Case A: inclusionary share", "pct"),
     ("izB", 15, "Case B: inclusionary share", "pct"),
@@ -174,6 +179,8 @@ cost_rows = [
     ("ltc", 0.70, "Construction leverage (loan to hard + soft cost)", "pct", "Share of hard + development soft cost funded by the construction loan."),
     ("landLtv", 0.75, "Land acquisition debt share", "pct", "Share of the land price funded by debt."),
     ("equityRate", 0.18, "Cost of equity (per year)", "pct", "Return charged on the equity share, compounded over the hold."),
+    ("effLo", 0.88, "Efficiency, lower (4-story + basement) option", "pct", "Net-to-gross for the no-inclusionary option held under the trigger (used when capLo = 1)."),
+    ("capLo", 1, "Hold the lower option under the inclusionary trigger", "bool", "1 = the no-inclusionary (4-story) option is capped below 10 units and 10,000 gsf, shrinking its footprint if needed; anything larger is the taller inclusionary option. 0 = workbook (lower option uses the full envelope)."),
     ("profitTest", "min", "Viability test", "choice", "min = profit after all financing costs >= the greater of the $ minimum and the % of total cost (default); poc = the workbook's profit-on-cost hurdle."),
     ("minProfit", 1000000, "Minimum developer profit ($)", "usd", "Profit required on top of interest, fees and the equity return."),
     ("minProfitPct", 0.05, "Minimum developer profit (% of total cost)", "pct", "The greater of this and the $ minimum applies."),

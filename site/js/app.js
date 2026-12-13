@@ -28,12 +28,12 @@ const caseIZ = (k) => p.globals["iz" + k];
 // ------------------------------------------------------------------ control specs
 const SC = [
   ["frontMin", [0, 25, 0.5]], ["rearMin", [0, 30, 0.5]], ["frSum", [0, 50, 0.5]],
-  ["sideMin", [0, 15, 0.5]], ["sideSum", [0, 30, 0.5]], ["cov", [0.3, 1, 0.01]], ["minDim", [5, 30, 1]],
+  ["sideMin", [0, 15, 0.5]], ["sideSum", [0, 30, 0.5]], ["cov", [0.3, 1, 0.01]], ["minDim", [5, 30, 1]], ["izBsmt", [0, 1, 1]],
 ];
 const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
-    ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
+    ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["capLo", [0, 1, 1]], ["effLo", [0.6, 1, 0.01]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
   ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
 ];
 
@@ -87,7 +87,7 @@ function updateDerived() {
 const SHORT_NOTES = {
   frSum: "0 = no sum-to rule. CDD proposes 25 ft.", sideSum: "CDD proposes 15 ft (min 5 each).",
   cov: "1 − at-grade permeable share (guess).", minDim: "Below this the lot is unbuildable (guess).",
-  izA: "Applies to the taller option only.", izDisc: "Inclusionary sf sells this much below market.",
+  izBsmt: "1 = basement counts toward the 10,000 sf inclusionary trigger (CDD proposal).", izA: "Applies to the taller option only.", izDisc: "Inclusionary sf sells this much below market.",
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "1 = count basement in the 10,000 sf test.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
@@ -582,11 +582,12 @@ function renderArchetypes() {
         ${envSlider(ci, "side", "Side setbacks, total", dims.sideTotal, [0, 30, 0.5])}
         ${envSlider(ci, "depth", "Front + rear, total", dims.depthTotal, [0, 50, 0.5])}
         ${envSlider(ci, "cov", "Max coverage", s.cov, [0.3, 1, 0.01], true)}</div>
-      ${AR.sitePlan(lot, s, { fp: e.fp, eff: bo.eff }, bm || { n: 0, counts: {} }, ui.types, { id: ci, levels: bo.stories + p.globals.bsmt })}
+      ${AR.sitePlan(lot, s, { fp: bestH === 4 ? e.opt4.fpUsed : e.fp, eff: bo.eff }, bm || { n: 0, counts: {} }, ui.types, { id: ci, levels: bo.stories + p.globals.bsmt })}
       <p class="small muted" style="text-align:center;margin:0">Sketch shows the ${bestH}-story condo option, the more profitable height here.</p>
       <table class="opt"><tr><th></th><th class="${bestH === 4 ? "best" : ""}">${p.globals.storiesLo} st + bsmt</th><th class="${bestH === 6 ? "best" : ""}">${p.globals.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}</th></tr>
         <tr class="sec"><td colspan="3">Condo for sale (units at ${fmt.int(p.globals.unitNsf)} sf)</td></tr>
         ${!o6 ? `<tr><td colspan="3" class="small muted" style="text-align:left">${e.fp ? `6 stories needs a ${fmt.int(p.globals.lotThresh)} sf lot; tick “Show 6 stories even below the minimum lot” to compare.` : "Unbuildable under this envelope."}</td></tr>` : ""}
+        ${e.opt4.capped ? `<tr><td colspan="3" class="small muted" style="text-align:left">${p.globals.storiesLo}-story option held under the inclusionary trigger (under ${fmt.int(p.globals.smallUnits)} units and ${fmt.int(p.globals.smallGsf)} gsf, basement ${(s.izBsmt ?? p.globals.bsmtInTest) ? "counted" : "not counted"}): footprint ${fmt.int(e.opt4.fpUsed)} of ${fmt.int(e.fp)} sf allowed.</td></tr>` : ""}
         ${row("Gross sf", (o) => fmt.int(o.gsf))}
         ${row("Efficiency", (o) => fmt.pct(o.eff))}
         ${row("Net saleable sf", (o) => fmt.int(o.nsf))}

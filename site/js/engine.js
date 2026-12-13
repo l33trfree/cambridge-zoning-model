@@ -44,13 +44,25 @@ export function buildableDims(w, d, s) {
 export const TENURES = ["condo", "rental", "best"];
 export const TENURE_LABEL = { condo: "Condos for sale", rental: "Rental", best: "Best of either" };
 
+/**
+ * Largest footprint the no-inclusionary option can use and stay under the inclusionary trigger
+ * (fewer than smallUnits units and under smallGsf gross sf). The scenario's izBsmt says whether the
+ * basement counts toward the gross sf (current zoning: no; CDD proposal: yes).
+ */
+export function underTriggerFp(fp, stories, unitNsf, g, s) {
+  const b = s.izBsmt ?? g.bsmtInTest;
+  const byGsf = (g.smallGsf - 1) / (stories + g.bsmt * b);
+  const byUnits = (g.smallUnits * unitNsf) / ((stories + g.bsmt) * (g.effLo ?? g.effSmall)) - 1e-6;
+  return Math.max(0, Math.min(fp, byGsf, byUnits));
+}
+
 /** Physical building for one height: gross sf, size test, efficiency, units at a given unit size. */
-function building(fp, stories, unitNsf, g, ok) {
-  const large = (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
+function building(fp, stories, unitNsf, g, ok, forceSmall = false) {
+  const large = !forceSmall && (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
     INT(fp * (stories + g.bsmt) * g.effSmall / unitNsf) >= g.smallUnits) ? 1 : 0;
-  const eff = large ? g.effLarge : g.effSmall;
+  const eff = forceSmall ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
   const gsf = ok ? fp * (stories + g.bsmt) : 0;
-  return { gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
+  return { fp: ok ? fp : 0, gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
 }
 
 /** Itemized development (soft) cost per gross sf, excluding financing. */
@@ -174,10 +186,13 @@ export function proForma(lot, s, g, opts = {}) {
   const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fp > 0;
 
   // ---- condo for sale (workbook logic)
-  const b4 = building(fp, g.storiesLo, g.unitNsf, g, true);
+  // Lower option has no inclusionary units, so (capLo) it is held under the inclusionary trigger.
+  const cap = !!g.capLo;
+  const fp4 = cap ? underTriggerFp(fp, g.storiesLo, g.unitNsf, g, s) : fp;
+  const b4 = building(fp4, g.storiesLo, g.unitNsf, g, true, cap);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
   const cost4 = totalCost(lot.land, g4, units4, cp);
-  const mkt4 = fp * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
+  const mkt4 = fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
   const rev4 = mkt4 * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
   const b6 = building(fp, g.storiesHi, g.unitNsf, g, ok6);
@@ -186,7 +201,7 @@ export function proForma(lot, s, g, opts = {}) {
   const mkt6 = ok6 ? fp * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) : 0;
 
   // ---- rental (same envelope, rental unit size)
-  const rb4 = building(fp, g.storiesLo, g.rentUnitNsf, g, true);
+  const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap);
   const rb6 = building(fp, g.storiesHi, g.rentUnitNsf, g, ok6);
   const r4 = rentalOption(rb4, lot, g, 0, cp);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
@@ -229,7 +244,7 @@ export function proForma(lot, s, g, opts = {}) {
   const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : condo;
   return {
     fp, ok6, cp,
-    lo: { gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
+    lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
     hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
     rlo: { ...rb4, ...r4 }, rhi: { ...rb6 },
     cases: t, condo, rental, best,

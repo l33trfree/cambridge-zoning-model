@@ -7,7 +7,8 @@
    "sideMin": 5.0,
    "sideSum": 10.0,
    "cov": 0.85,
-   "minDim": 15.0
+   "minDim": 15.0,
+   "izBsmt": 0
   },
   "proposed": {
    "frontMin": 5.0,
@@ -16,7 +17,8 @@
    "sideMin": 5.0,
    "sideSum": 15.0,
    "cov": 0.8,
-   "minDim": 15.0
+   "minDim": 15.0,
+   "izBsmt": 1
   }
  },
  "globals": {
@@ -62,6 +64,8 @@
   "ltc": 0.7,
   "landLtv": 0.75,
   "equityRate": 0.18,
+  "effLo": 0.88,
+  "capLo": 1,
   "profitTest": "min",
   "minProfit": 1000000,
   "minProfitPct": 0.05,
@@ -215,6 +219,11 @@
    "label": "Minimum buildable width or depth",
    "unit": "ft",
    "note": "GUESS: below this the floorplate is treated as unbuildable (0 sf)."
+  },
+  "izBsmt": {
+   "label": "Basement counts toward the inclusionary trigger",
+   "unit": "bool",
+   "note": "Existing zoning excludes the basement from the 10,000 sf; the CDD proposal includes it. Caps the no-inclusionary option."
   },
   "izA": {
    "label": "Case A: inclusionary share",
@@ -425,6 +434,16 @@
    "label": "Cost of equity (per year)",
    "unit": "pct",
    "note": "Return charged on the equity share, compounded over the hold."
+  },
+  "effLo": {
+   "label": "Efficiency, lower (4-story + basement) option",
+   "unit": "pct",
+   "note": "Net-to-gross for the no-inclusionary option held under the trigger (used when capLo = 1)."
+  },
+  "capLo": {
+   "label": "Hold the lower option under the inclusionary trigger",
+   "unit": "bool",
+   "note": "1 = the no-inclusionary (4-story) option is capped below 10 units and 10,000 gsf, shrinking its footprint if needed; anything larger is the taller inclusionary option. 0 = workbook (lower option uses the full envelope)."
   },
   "profitTest": {
    "label": "Viability test",

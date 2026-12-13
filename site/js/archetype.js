@@ -76,7 +76,7 @@ export function evalLot(lot, s, p, caseKey, force6) {
   const iz = p.globals["iz" + caseKey];
   const c = r.condo[caseKey];
   const rev6 = c.rev6;
-  const opt4 = { stories: p.globals.storiesLo, gsf: r.lo.gsf, eff: r.lo.eff, nsf: r.lo.gsf * r.lo.eff, units: r.lo.units, izUnits: 0, mkt: r.lo.mkt, rev: r.lo.rev, cost: r.lo.cost, profit: r.lo.rev - r.lo.cost, poc: r.lo.poc };
+  const opt4 = { stories: p.globals.storiesLo, fpUsed: r.lo.fp, capped: r.lo.capped, gsf: r.lo.gsf, eff: r.lo.eff, nsf: r.lo.gsf * r.lo.eff, units: r.lo.units, izUnits: 0, mkt: r.lo.mkt, rev: r.lo.rev, cost: r.lo.cost, profit: r.lo.rev - r.lo.cost, poc: r.lo.poc };
   const opt6 = r.hi.gsf > 0
     ? { stories: p.globals.storiesHi, gsf: r.hi.gsf, eff: r.hi.eff, nsf: r.hi.gsf * r.hi.eff, units: r.hi.units, izUnits: Math.round(r.hi.units * iz), mkt: r.hi.mkt, izLoss: r.hi.mkt * iz * p.globals.izDisc, rev: rev6, cost: r.hi.cost, profit: rev6 - r.hi.cost, poc: c.poc6 }
     : null;
