@@ -1,0 +1,356 @@
+{
+ "scenarios": {
+  "current": {
+   "frontMin": 10.0,
+   "rearMin": 5.0,
+   "frSum": 0.0,
+   "sideMin": 5.0,
+   "sideSum": 10.0,
+   "cov": 0.85,
+   "minDim": 15.0
+  },
+  "proposed": {
+   "frontMin": 5.0,
+   "rearMin": 5.0,
+   "frSum": 25.0,
+   "sideMin": 5.0,
+   "sideSum": 15.0,
+   "cov": 0.8,
+   "minDim": 15.0
+  }
+ },
+ "globals": {
+  "izA": 0.2,
+  "izB": 0.1,
+  "izC": 0.0,
+  "izDisc": 0.7,
+  "lotThresh": 5000.0,
+  "storiesHi": 6.0,
+  "storiesLo": 4.0,
+  "bsmt": 1.0,
+  "smallGsf": 10000.0,
+  "smallUnits": 10.0,
+  "bsmtInTest": 1.0,
+  "effSmall": 0.9,
+  "effLarge": 0.82,
+  "unitNsf": 1200.0,
+  "hard": 375.0,
+  "soft": 150.0,
+  "saleCost": 0.05,
+  "landPrem": 0.0,
+  "hurdle": 0.15
+ },
+ "zips": {
+  "02138": {
+   "above": 1050.0,
+   "below": 700.0
+  },
+  "02139": {
+   "above": 1000.0,
+   "below": 650.0
+  },
+  "02140": {
+   "above": 1000.0,
+   "below": 650.0
+  },
+  "02141": {
+   "above": 1000.0,
+   "below": 650.0
+  },
+  "02142": {
+   "above": 1000.0,
+   "below": 650.0
+  }
+ },
+ "include": {
+  "SNGL-FAM-RES": true,
+  "CONDO-BLDG": false,
+  "TWO-FAM-RES": true,
+  "THREE-FM-RES": true,
+  "4-8-UNIT-APT": true,
+  "SINGLE FAM W/AUXILIARY APT": true,
+  ">8-UNIT-APT": true,
+  "AFFORDABLE APT": false,
+  "Private College, University": false,
+  "Church": false,
+  "MULT-RES-3FAM": true,
+  "Vacant City": false,
+  "RES-DEV-LAND": true,
+  "MULT-RES-1FAM": true,
+  "RES-UDV-LAND": true,
+  "MULTIUSE-RES": true,
+  "MULT-RES-2FAM": true,
+  "Housing Authority": false,
+  "Charitable Svc": false,
+  "GEN-OFFICE": true,
+  "Rectory, Parsonage": false,
+  "MULTIUSE-COM": true,
+  "RETAIL-STORE": true,
+  "Improved City": false,
+  "BOARDING-HSE": true,
+  "MXD TWO-FAM-RES": true,
+  "PUB UTIL REG": false,
+  "Improved Local Edu": false,
+  "MULTIPLE-RES": true,
+  "PARKING-LOT": true,
+  "Vacant (Private Ed)": false,
+  "WAREHOUSE": true,
+  "Private Secondary Education": false,
+  "Vacnt Transport Authorit": false,
+  "Other": false,
+  "Vacant Local Education": false,
+  "RES LND-IMP UNDEV": true,
+  "RES-&-DEV-FC": true,
+  "Private Elementary Education": false,
+  "AUTO-REPAIR": true,
+  "Vacant, Tax Title": false,
+  "RES-PDV-LAND": false,
+  "RES-LAND-IMP": false,
+  "RETAIL-OFFIC": true,
+  "RES LND-IMP PT DEV": false,
+  "CHILD-CARE": false,
+  "MULT-RES-4-8-APT": false,
+  "FRAT-ORGANIZ": false,
+  "Improved Public Safety": false,
+  "Other Educational": false,
+  "DORM-RS-HALL": false,
+  "COM-DEV-LAND": false,
+  "INN-RESORT": false,
+  "CLEAN-MANUF": false,
+  "Cemeteries": false,
+  "TELE-EXCH-STA": false,
+  "MXD 4-8-UNIT-APT": true,
+  "US Government": false,
+  "SUPERMARKET": false,
+  "Imprvd County Admin": false,
+  "TENNIS-CLUB": false,
+  "MEDICAL-OFFC": false,
+  "Hospitals": false,
+  "EATING-ESTBL": false,
+  "MXD GEN-OFFICE": false,
+  "HIGH-TECH": false,
+  "Vacant Other Municipal": false,
+  "ASSISTED-LIV": false,
+  "COM-UDV-LAND": false,
+  "PARKING-GAR": false,
+  "DCR- State Parks and Rec": false,
+  "Fraternity, Cmnty Ctr": false,
+  "MXD >8-UNIT-APT": true,
+  "MXD SNGL-FAM-RES": true,
+  "FRAT-SORORTY": false,
+  "COM-PDV-LAND": false,
+  "NURSING-HOME": false
+ },
+ "meta": {
+  "frontMin": {
+   "label": "Front setback, minimum",
+   "unit": "ft",
+   "note": "Current: 10 ft (can reduce to avg of abutting lots; not modeled). Proposed: 5 ft min within front+rear sum. CDD deck 6/25/26 p.14, 21."
+  },
+  "rearMin": {
+   "label": "Rear setback, minimum",
+   "unit": "ft",
+   "note": "CDD deck p.21."
+  },
+  "frSum": {
+   "label": "Front + rear must sum to at least",
+   "unit": "ft",
+   "note": "Proposed \"sum-to\" 25 ft. 0 = no sum-to rule. CDD deck p.21."
+  },
+  "sideMin": {
+   "label": "Side setback, minimum each side",
+   "unit": "ft",
+   "note": "CDD deck p.21."
+  },
+  "sideSum": {
+   "label": "Side setbacks must sum to at least",
+   "unit": "ft",
+   "note": "Current 5+5 (reduction to sum-to-10 option ignored). Proposed sum to 15 ft, min 5. CDD deck p.21, 24."
+  },
+  "cov": {
+   "label": "Max building coverage",
+   "unit": "pct",
+   "note": "GUESS: 1 minus at-grade permeable open space (15% current, 20% proposed; CDD deck p.22). Assumes private open space can be met on balconies/roof decks. Rarely binds vs. setbacks."
+  },
+  "minDim": {
+   "label": "Minimum buildable width or depth",
+   "unit": "ft",
+   "note": "GUESS: below this the floorplate is treated as unbuildable (0 sf)."
+  },
+  "izA": {
+   "label": "Case A: inclusionary share",
+   "unit": "pct",
+   "note": "From Raffi: current 20%. Applies only to the taller (6-story) option; the 4-story option has no inclusionary requirement, per Raffi. (The real IHO also covers 4-story buildings of 10+ units or 10,000+ sf.)"
+  },
+  "izB": {
+   "label": "Case B: inclusionary share",
+   "unit": "pct",
+   "note": "From Raffi: reduced to 10%."
+  },
+  "izC": {
+   "label": "Case C: inclusionary share",
+   "unit": "pct",
+   "note": "From Raffi: no inclusionary (0%)."
+  },
+  "izDisc": {
+   "label": "Discount on inclusionary sf vs market",
+   "unit": "pct",
+   "note": "From Raffi: inclusionary sf sells for 70% less (i.e. at 30% of market $/sf), above and below grade."
+  },
+  "lotThresh": {
+   "label": "Minimum lot area for the taller option",
+   "unit": "sf",
+   "note": "From Raffi (12/13/2026): the taller option is only available on lots of at least this area, and is built only when it beats 4 stories on profit on cost. Replaces the earlier 3,000 sf floorplate rule."
+  },
+  "storiesHi": {
+   "label": "Stories above grade, taller option",
+   "unit": "n",
+   "note": "From Raffi. In C-1, 6 stories is only allowed for inclusionary projects (CDD deck p.10, 13)."
+  },
+  "storiesLo": {
+   "label": "Stories above grade, base option",
+   "unit": "n",
+   "note": "From Raffi. C-1 base height is 4 stories."
+  },
+  "bsmt": {
+   "label": "Basement levels",
+   "unit": "n",
+   "note": "From Raffi (\"+ basement\"). Same footprint as the floorplate; priced at the below-grade rate."
+  },
+  "smallGsf": {
+   "label": "Small-building threshold: gross sf below",
+   "unit": "sf",
+   "note": "From Raffi (<10,000 sf)."
+  },
+  "smallUnits": {
+   "label": "Small-building threshold: units below",
+   "unit": "n",
+   "note": "From Raffi (<10 units)."
+  },
+  "bsmtInTest": {
+   "label": "Count basement in the size test",
+   "unit": "bool",
+   "note": "GUESS: yes, since efficiency is driven by physical building size. Zoning GFA excludes basements today."
+  },
+  "effSmall": {
+   "label": "Efficiency, small building",
+   "unit": "pct",
+   "note": "From Raffi."
+  },
+  "effLarge": {
+   "label": "Efficiency, large building",
+   "unit": "pct",
+   "note": "From Raffi."
+  },
+  "unitNsf": {
+   "label": "Average unit size (net sf)",
+   "unit": "sf",
+   "note": "GUESS: 1,200 sf example unit from the 2025 Housing Delivery Cost Reduction model. Only drives unit count and the 10-unit test."
+  },
+  "hard": {
+   "label": "Hard cost per gross sf",
+   "unit": "usd",
+   "note": "From Raffi (updated 12/13/2026 from $400)."
+  },
+  "soft": {
+   "label": "Soft cost per gross sf",
+   "unit": "usd",
+   "note": "From Raffi (updated 12/13/2026 from $125)."
+  },
+  "saleCost": {
+   "label": "Sales / brokerage cost",
+   "unit": "pct",
+   "note": "GUESS: 5%, as in the 64R tracker DevBudget. Set to 0% to match the brief literally."
+  },
+  "landPrem": {
+   "label": "Land cost premium over assessed value",
+   "unit": "pct",
+   "note": "Land cost = total assessed value (land + building) x (1 + premium). Per brief."
+  },
+  "hurdle": {
+   "label": "Viability hurdle: minimum profit on cost",
+   "unit": "pct",
+   "note": "GUESS: 15% profit on cost. A parcel is \"viable\" if margin >= hurdle."
+  }
+ },
+ "classNotes": {
+  "SNGL-FAM-RES": "Private residential/commercial: included",
+  "CONDO-BLDG": "GUESS: excluded. Condo parcels need every owner to sell; rarely redeveloped.",
+  "TWO-FAM-RES": "Private residential/commercial: included",
+  "THREE-FM-RES": "Private residential/commercial: included",
+  "4-8-UNIT-APT": "Private residential/commercial: included",
+  "SINGLE FAM W/AUXILIARY APT": "Private residential/commercial: included",
+  ">8-UNIT-APT": "Private residential/commercial: included",
+  "AFFORDABLE APT": "Tax-exempt, institutional, public or affordable: excluded",
+  "Private College, University": "Tax-exempt, institutional, public or affordable: excluded",
+  "Church": "Tax-exempt, institutional, public or affordable: excluded",
+  "MULT-RES-3FAM": "Private residential/commercial: included",
+  "Vacant City": "Tax-exempt, institutional, public or affordable: excluded",
+  "RES-DEV-LAND": "Private residential/commercial: included",
+  "MULT-RES-1FAM": "Private residential/commercial: included",
+  "RES-UDV-LAND": "Private residential/commercial: included",
+  "MULTIUSE-RES": "Private residential/commercial: included",
+  "MULT-RES-2FAM": "Private residential/commercial: included",
+  "Housing Authority": "Tax-exempt, institutional, public or affordable: excluded",
+  "Charitable Svc": "Tax-exempt, institutional, public or affordable: excluded",
+  "GEN-OFFICE": "Private residential/commercial: included",
+  "Rectory, Parsonage": "Tax-exempt, institutional, public or affordable: excluded",
+  "MULTIUSE-COM": "Private residential/commercial: included",
+  "RETAIL-STORE": "Private residential/commercial: included",
+  "Improved City": "Tax-exempt, institutional, public or affordable: excluded",
+  "BOARDING-HSE": "Private residential/commercial: included",
+  "MXD TWO-FAM-RES": "Private residential/commercial: included",
+  "PUB UTIL REG": "Tax-exempt, institutional, public or affordable: excluded",
+  "Improved Local Edu": "Tax-exempt, institutional, public or affordable: excluded",
+  "MULTIPLE-RES": "Private residential/commercial: included",
+  "PARKING-LOT": "Private residential/commercial: included",
+  "Vacant (Private Ed)": "Tax-exempt, institutional, public or affordable: excluded",
+  "WAREHOUSE": "Private residential/commercial: included",
+  "Private Secondary Education": "Tax-exempt, institutional, public or affordable: excluded",
+  "Vacnt Transport Authorit": "Tax-exempt, institutional, public or affordable: excluded",
+  "Other": "Tax-exempt, institutional, public or affordable: excluded",
+  "Vacant Local Education": "Tax-exempt, institutional, public or affordable: excluded",
+  "RES LND-IMP UNDEV": "Private residential/commercial: included",
+  "RES-&-DEV-FC": "Private residential/commercial: included",
+  "Private Elementary Education": "Tax-exempt, institutional, public or affordable: excluded",
+  "AUTO-REPAIR": "Private residential/commercial: included",
+  "Vacant, Tax Title": "Tax-exempt, institutional, public or affordable: excluded",
+  "RES-PDV-LAND": "Tax-exempt, institutional, public or affordable: excluded",
+  "RES-LAND-IMP": "Tax-exempt, institutional, public or affordable: excluded",
+  "RETAIL-OFFIC": "Private residential/commercial: included",
+  "RES LND-IMP PT DEV": "Tax-exempt, institutional, public or affordable: excluded",
+  "CHILD-CARE": "Tax-exempt, institutional, public or affordable: excluded",
+  "MULT-RES-4-8-APT": "Tax-exempt, institutional, public or affordable: excluded",
+  "FRAT-ORGANIZ": "Tax-exempt, institutional, public or affordable: excluded",
+  "Improved Public Safety": "Tax-exempt, institutional, public or affordable: excluded",
+  "Other Educational": "Tax-exempt, institutional, public or affordable: excluded",
+  "DORM-RS-HALL": "Tax-exempt, institutional, public or affordable: excluded",
+  "COM-DEV-LAND": "Tax-exempt, institutional, public or affordable: excluded",
+  "INN-RESORT": "Tax-exempt, institutional, public or affordable: excluded",
+  "CLEAN-MANUF": "Tax-exempt, institutional, public or affordable: excluded",
+  "Cemeteries": "Tax-exempt, institutional, public or affordable: excluded",
+  "TELE-EXCH-STA": "Tax-exempt, institutional, public or affordable: excluded",
+  "MXD 4-8-UNIT-APT": "Private residential/commercial: included",
+  "US Government": "Tax-exempt, institutional, public or affordable: excluded",
+  "SUPERMARKET": "Tax-exempt, institutional, public or affordable: excluded",
+  "Imprvd County Admin": "Tax-exempt, institutional, public or affordable: excluded",
+  "TENNIS-CLUB": "Tax-exempt, institutional, public or affordable: excluded",
+  "MEDICAL-OFFC": "Tax-exempt, institutional, public or affordable: excluded",
+  "Hospitals": "Tax-exempt, institutional, public or affordable: excluded",
+  "EATING-ESTBL": "Tax-exempt, institutional, public or affordable: excluded",
+  "MXD GEN-OFFICE": "Tax-exempt, institutional, public or affordable: excluded",
+  "HIGH-TECH": "Tax-exempt, institutional, public or affordable: excluded",
+  "Vacant Other Municipal": "Tax-exempt, institutional, public or affordable: excluded",
+  "ASSISTED-LIV": "Tax-exempt, institutional, public or affordable: excluded",
+  "COM-UDV-LAND": "Tax-exempt, institutional, public or affordable: excluded",
+  "PARKING-GAR": "Tax-exempt, institutional, public or affordable: excluded",
+  "DCR- State Parks and Rec": "Tax-exempt, institutional, public or affordable: excluded",
+  "Fraternity, Cmnty Ctr": "Tax-exempt, institutional, public or affordable: excluded",
+  "MXD >8-UNIT-APT": "Private residential/commercial: included",
+  "MXD SNGL-FAM-RES": "Private residential/commercial: included",
+  "FRAT-SORORTY": "Tax-exempt, institutional, public or affordable: excluded",
+  "COM-PDV-LAND": "Tax-exempt, institutional, public or affordable: excluded",
+  "NURSING-HOME": "Tax-exempt, institutional, public or affordable: excluded"
+ },
+ "source": "C-1_Development_Viability_Model_v8.xlsx"
+}

@@ -1,0 +1,1 @@
+{"type":"module","private":true,"name":"cambridge-zoning-model","scripts":{"test":"node tests/verify.mjs","extract":"python3 scripts/extract.py"}}

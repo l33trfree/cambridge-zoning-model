@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C-1 zoning playground</title>
+<meta name="claude:search" content="An interactive model of whether Residence C-1 parcels in Cambridge, MA can be redeveloped as condos under current zoning versus proposed setback, coverage and inclusionary changes. Move sliders for setbacks, inclusionary share, prices and costs to see viable parcels, units and square feet change; explore common lot archetypes with site-plan sketches and 4-story versus 6-story economics; ask sensitivity questions in a sidebar. A zoning feasibility calculator and policy sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <div class="titlerow">
+      <h1>Cambridge C-1 zoning playground</h1>
+      <div class="seg" id="caseSeg" role="radiogroup" aria-label="Inclusionary case"></div>
+    </div>
+    <p class="finding" id="finding">Loading 10,505 Residence C-1 parcels…</p>
+    <div class="figs" id="figs"></div>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="ctl" id="ctl" aria-label="Model inputs">
+    <div class="ctlhead">
+      <h2>Model inputs</h2>
+      <div class="btns">
+        <button id="undoBtn" type="button" disabled>Undo</button>
+        <button id="resetAll" type="button">Reset all</button>
+      </div>
+    </div>
+    <p class="muted small">Every input from the workbook's Inputs sheet. ↺ resets one value to its default.</p>
+    <div class="presets" id="presets"></div>
+    <div id="groups"></div>
+  </aside>
+
+  <main class="main">
+    <nav class="tabs" id="tabs" aria-label="Views">
+      <a href="#overview">Overview</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a>
+    </nav>
+
+    <section id="v-overview" class="view">
+      <h2 class="vh">Current zoning vs proposed, all included parcels</h2>
+      <div class="cmpbars" id="cmpBars"></div>
+      <h3>All three inclusionary cases</h3>
+      <div class="scroll"><table class="data" id="caseTable"></table></div>
+      <div class="two">
+        <div><h3>By lot size</h3><div id="byLot"></div></div>
+        <div><h3>By zip code</h3><div id="byZip"></div></div>
+      </div>
+      <h3>By property class (included classes)</h3>
+      <div class="scroll"><table class="data" id="byClass"></table></div>
+    </section>
+
+    <section id="v-archetypes" class="view" hidden>
+      <h2 class="vh">Lot archetypes: what fits, and when you lose a unit</h2>
+      <p class="muted">The most common C-1 lot shapes in the FY2027 assessor data (width = frontage, binned to 5 ft) and lot-size groups. Pick one, compare two setback envelopes side by side, and see basement + 4 stories against basement + 6 stories with inclusionary.</p>
+      <div class="archpick">
+        <div><h4>Most common shapes</h4><div class="chips" id="archShapes"></div></div>
+        <div><h4>By lot size</h4><div class="chips" id="archAreas"></div></div>
+      </div>
+      <div class="archlot" id="archLot"></div>
+      <div class="archopts">
+        <label class="chk"><input type="checkbox" id="force6"> Show 6 stories even below the minimum lot</label>
+        <div class="field inline"><span>Unit mix</span>
+          <select id="mixMode"><option value="hold">Hold the left column's unit count</option><option value="model">Model count (average unit size)</option></select></div>
+        <div class="field inline" id="unitTypes"></div>
+      </div>
+      <div class="archcols" id="archCols"></div>
+      <div class="delta" id="archDelta"></div>
+      <h3>Is it linear? Sweep one setback on this lot</h3>
+      <div class="field inline"><span>Sweep</span><select id="lotSweepVar"></select><span class="muted small">applied to the right-hand envelope</span></div>
+      <div id="lotSweep"></div>
+    </section>
+
+    <section id="v-map" class="view" hidden>
+      <h2 class="vh">Where parcels win and lose viability</h2>
+      <div class="maplegend" id="mapLegend"></div>
+      <div class="mapwrap"><canvas id="map" aria-label="Map of C-1 parcels by status"></canvas><div class="tip" id="mapTip"></div></div>
+      <p class="muted small">Each dot is a C-1 parcel at its assessor point. Tap a dot for its pro forma.</p>
+      <div id="mapDetail"></div>
+    </section>
+
+    <section id="v-parcels" class="view" hidden>
+      <h2 class="vh">Every C-1 parcel</h2>
+      <div class="pfilters">
+        <input id="pSearch" type="search" placeholder="Search address or GIS ID" aria-label="Search parcels">
+        <select id="pStatus" aria-label="Status filter"></select>
+        <select id="pZip" aria-label="Zip filter"></select>
+        <button id="pCopy" type="button">Copy as CSV</button>
+      </div>
+      <p class="muted small" id="pCount"></p>
+      <div class="scroll"><table class="data stack" id="pTable"></table></div>
+      <div class="pager"><button id="pPrev" type="button">Previous</button><span id="pPage"></span><button id="pNext" type="button">Next</button></div>
+      <div id="pDetail"></div>
+    </section>
+
+    <section id="v-method" class="view" hidden>
+      <h2 class="vh">How the model works</h2>
+      <div class="prose">
+        <p>This site runs the <b>C-1 Development Viability Model v8</b> workbook in your browser. The engine is a formula-for-formula port of the workbook's Parcels sheet and reproduces every Summary and Sensitivity figure at default inputs (807 of 807 checks; see <code>tests/verify.mjs</code>).</p>
+        <h4>Per parcel</h4>
+        <ul>
+          <li><b>Lot shape.</b> Each parcel is a rectangle with its own area and the length/width ratio of its minimum bounding rectangle; width (frontage) is the short side. Parcels with rectangularity under 0.8 are flagged irregular.</li>
+          <li><b>Floorplate</b> = (width − larger of side sum-to and 2 × side minimum) × (depth − larger of front+rear sum-to and front + rear minimums), capped at coverage × lot area; zero if either buildable dimension is under the minimum.</li>
+          <li><b>Two options.</b> Basement + base stories with no inclusionary, and (on lots at or above the minimum lot area) basement + taller stories with the case's inclusionary share. The parcel builds whichever has the higher profit on cost.</li>
+          <li><b>Efficiency.</b> Small building (under the gross sf and unit thresholds) at the small rate, otherwise the large rate. Units = net sf ÷ average unit size, rounded down.</li>
+          <li><b>Revenue</b> = floorplate × efficiency × (stories × above-grade price + basement × below-grade price) × (1 − inclusionary share × discount) × (1 − sales cost). <b>Cost</b> = assessed value × (1 + land premium) + gross sf × (hard + soft).</li>
+          <li><b>Viable</b> when profit on cost clears the hurdle. <b>Lost</b> = viable under current zoning, not under proposed.</li>
+        </ul>
+        <h4>Not modeled</h4>
+        <p>Front setback reduction to the abutting-lot average, corner lots, vertical-addition and historic exceptions, projections and bays, the proposed 3-story cap for large average units, tree protection, stormwater, Green Factor, financing and carry beyond soft cost, and inclusionary on 4-story buildings of 10+ units or 10,000+ sf.</p>
+        <h4>Flagged guesses in the workbook</h4>
+        <p>Coverage = 1 − at-grade permeable share; 15 ft minimum buildable dimension; basement counted in the 10,000 sf size test; 1,200 sf average unit; 5% sales cost; 15% profit-on-cost hurdle; condo buildings and tax-exempt, institutional and affordable classes excluded.</p>
+        <h4>Added on this site</h4>
+        <ul>
+          <li><b>Unit mix</b> (archetypes only) splits a building's net sf across studio / 1 BR / 2 BR / 3 BR sizes you set, using the two types that bracket the average unit. The floor sketch is schematic, not an architectural plan.</li>
+          <li><b>Archetype land value</b> is the median assessed value per lot sf of the parcels in that group.</li>
+          <li><b>Ask the model</b> parses your question into sweeps, what-ifs, goal seeks and decompositions run on the same engine. It does not call an AI service.</li>
+        </ul>
+        <h4>Sources</h4>
+        <p>Cambridge FY2027 Property Database and parcel polygons (assessed values as of 1/1/2026), zip code and CDD zoning district layers from the cambridgegis_data repository; CDD, "Citywide Multifamily Housing Zoning Update", 6/25/2026. Cost, price and inclusionary assumptions as provided to the workbook.</p>
+      </div>
+    </section>
+  </main>
+
+  <aside class="ask" id="ask" aria-label="Ask the model">
+    <h2>Ask the model</h2>
+    <form id="askForm" class="askform">
+      <textarea id="askInput" rows="3" placeholder="e.g. Is the loss linear as side setbacks go from 10 to 25 ft?" aria-label="Question"></textarea>
+      <button type="submit">Ask</button>
+    </form>
+    <div id="answers"></div>
+    <h4 class="small muted" style="font-weight:600">Try a question</h4>
+    <div class="chips sugg" id="askPresets"></div>
+  </aside>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
