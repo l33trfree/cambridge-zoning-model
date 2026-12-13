@@ -52,7 +52,25 @@ function ctrl(path, label, unit, rng, note) {
     <div class="row"><input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${esc(label)}">
       <input type="number" step="${nStep}" value="${disp(v, unit)}" aria-label="${esc(label)} value${isPct(unit) ? " in percent" : ""}">
       <button class="rs" type="button" title="Reset to ${esc(fmtUnit(d, unit))}" aria-label="Reset ${esc(label)}">↺</button></div>
+    ${note ? `<p class="note">${esc(note)}</p>` : ""}${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
+}
+function ctrlSelect(path, label, options, note) {
+  const v = getPath(p, path);
+  return `<div class="ctrl" data-path="${esc(path)}" data-unit="choice" data-kind="select">
+    <div class="lab"><span>${esc(label)}</span></div>
+    <div class="row sel"><select aria-label="${esc(label)}">${options.map(([val, l]) => `<option value="${val}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div>
     ${note ? `<p class="note">${esc(note)}</p>` : ""}</div>`;
+}
+// Outputs shown beside an input, recomputed on every change
+const DERIVED = {};
+const perNsf = (v) => `$${v.toFixed(2)}/nsf/yr`;
+function rentDerived(z) { return () => { const r = p.zips[z].rent, g = p.globals; return `= <b>${perNsf((r * 12) / g.rentUnitNsf)}</b> at ${fmt.int(g.rentUnitNsf)} sf · basement ${perNsf(((r * 12) / g.rentUnitNsf) * (1 - g.bsmtRentDisc))}`; }; }
+DERIVED["globals|opexUnit"] = () => { const g = p.globals; return `= ${perNsf((g.opexUnit + g.reserveUnit) / g.rentUnitNsf)} with reserves`; };
+DERIVED["globals|capRate"] = () => { const g = p.globals, z = Object.keys(p.zips)[0], r = p.zips[z].rent * 12 / g.rentUnitNsf; const noi = r * (1 - g.vacancy) - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf; return `${z}: NOI ≈ ${perNsf(noi)} → value ≈ <b>$${fmt.int(noi / g.capRate)}/nsf</b> vs condo $${fmt.int(p.zips[z].above)}/nsf`; };
+DERIVED["globals|yocSpread"] = () => `Required yield on cost: <b>${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}</b>`;
+function updateDerived() {
+  for (const el of $$("[data-drv]")) el.innerHTML = DERIVED[el.dataset.drv]();
 }
 
 const SHORT_NOTES = {
@@ -62,7 +80,11 @@ const SHORT_NOTES = {
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "1 = count basement in the 10,000 sf test.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Viable when profit on total cost ≥ this.",
   landPrem: "Land cost = assessed value × (1 + premium).",
+  rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market.",
 };
+const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], ["izRentDisc", [0, 0.9, 0.01]], ["vacancy", [0, 0.15, 0.005]],
+  ["opexUnit", [4000, 25000, 250]], ["reserveUnit", [0, 1500, 50]], ["capRate", [0.03, 0.08, 0.0025]], ["rentSaleCost", [0, 0.06, 0.005]],
+  ["rentHurdle", [0, 0.4, 0.01]], ["yocSpread", [0, 0.03, 0.0025]]];
 
 function buildControls() {
   const groups = [];
@@ -73,6 +95,12 @@ function buildControls() {
   for (const [title, items] of GG) {
     groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
+  for (const z of Object.keys(D.zips)) DERIVED[`zips|${z}|rent`] = rentDerived(z);
+  groups.push(`<details class="grp" data-g="rental"><summary>Rental (vs condos for sale)<span class="chg"></span></summary>
+    <p class="note muted small">Placeholder assumptions added on this site, not from the workbook: replace them with local data. Switch the header to Rental or Best of either to use them.</p>
+    ${ctrlSelect("globals|rentTest", "Rental viability test", [[0, "Profit on cost at stabilized value ≥ hurdle"], [1, "Yield on cost ≥ cap rate + spread"]])}
+    ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent per unit per month`, "usd", [1500, 8000, 25])).join("")}
+    ${RG.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   groups.push(`<details class="grp"><summary>Sale prices by zip ($/net sf)<span class="chg"></span></summary>${Object.keys(D.zips).map((z) =>
     ctrl(`zips|${z}|above`, `${z} above grade`, "usd", [500, 1600, 10]) + ctrl(`zips|${z}|below`, `${z} basement`, "usd", [300, 1200, 10])).join("")}</details>`);
   const counts = {};
@@ -90,7 +118,12 @@ function buildControls() {
       let v = parseFloat(ev.target.value);
       if (isNaN(v)) return;
       if (ev.target.type === "number") v = undisp(v, u);
-      setPath(p, c.dataset.path, v);
+      const path = c.dataset.path, ks = path.split("|");
+      if (ks[0] === "scenarios" && ["frontMin", "rearMin", "sideMin"].includes(ks[2])) {
+        const sc = p.scenarios[ks[1]], before = { frSum: sc.frSum, sideSum: sc.sideSum };
+        E.lowerMin(sc, ks[2], v);
+        for (const k of ["frSum", "sideSum"]) if (sc[k] !== before[k]) { const o = $(`.ctrl[data-path="scenarios|${ks[1]}|${k}"]`); if (o) syncCtrl(o); }
+      } else setPath(p, path, v);
       syncCtrl(c);
       schedule();
     } else if (ev.target.dataset.cls) {
@@ -98,7 +131,12 @@ function buildControls() {
       schedule(); commit();
     }
   });
-  $("#groups").addEventListener("change", (ev) => { if (ev.target.closest(".ctrl")) commit(); });
+  $("#groups").addEventListener("change", (ev) => {
+    const c = ev.target.closest(".ctrl");
+    if (!c) return;
+    if (c.dataset.kind === "select") { setPath(p, c.dataset.path, +ev.target.value); syncCtrl(c); schedule(); }
+    commit();
+  });
   $("#groups").addEventListener("click", (ev) => {
     const b = ev.target.closest(".rs");
     if (!b) return;
@@ -128,6 +166,7 @@ function buildControls() {
 
 function syncCtrl(c) {
   const v = getPath(p, c.dataset.path), u = c.dataset.unit;
+  if (c.dataset.kind === "select") { $("select", c).value = v; c.classList.toggle("changed", v !== getPath(D, c.dataset.path)); return; }
   const [r, n] = $$("input", c);
   if (document.activeElement !== r) r.value = v;
   if (document.activeElement !== n) n.value = disp(v, u);
@@ -164,13 +203,19 @@ function schedule() {
 function recompute() {
   cmp = E.compare(P, p);
   markGroups();
+  updateDerived();
   renderHeader();
   renderView();
   save();
 }
 
 // ------------------------------------------------------------------ header
+const TEN = () => p.globals.tenure || "condo";
+function renderTenureSeg() {
+  $("#tenSeg").innerHTML = E.TENURES.map((t) => `<button type="button" role="radio" aria-checked="${t === TEN()}" data-t="${t}">${E.TENURE_LABEL[t]}</button>`).join("");
+}
 function renderCaseSeg() {
+  renderTenureSeg();
   $("#caseSeg").innerHTML = E.CASES.map((k) => `<button type="button" role="radio" aria-checked="${k === caseKey}" data-k="${k}">Case ${k} · IZ ${fmt.pct(caseIZ(k))}</button>`).join("");
 }
 function delta(a, b, f = fmt.int, pctToo = true) {
@@ -183,14 +228,15 @@ function renderHeader() {
   const s = cmp.cases[caseKey];
   const du = s.unitsProp - s.unitsCur;
   const dv = s.viableProp - s.viableCur;
-  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for condo redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
+  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
   const figs = [
     ["Viable parcels, proposed", fmt.int(s.viableProp), `vs ${fmt.int(s.viableCur)} now · ${delta(s.viableCur, s.viableProp)}`],
     ["Units on viable parcels", fmt.int(s.unitsProp), `vs ${fmt.int(s.unitsCur)} · ${delta(s.unitsCur, s.unitsProp)}`],
     ["Developable gross sf", fmt.sf(s.gsfProp), `vs ${fmt.sf(s.gsfCur)} · ${delta(s.gsfCur, s.gsfProp, fmt.sf)}`],
-    ["Net saleable sf", fmt.sf(s.nsfProp), `vs ${fmt.sf(s.nsfCur)} · ${delta(s.nsfCur, s.nsfProp, fmt.sf)}`],
+    [TEN() === "condo" ? "Net saleable sf" : TEN() === "rental" ? "Net rentable sf" : "Net saleable + rentable sf", fmt.sf(s.nsfProp), `vs ${fmt.sf(s.nsfCur)} · ${delta(s.nsfCur, s.nsfProp, fmt.sf)}`],
     ["Parcels lost / gained", `${fmt.int(s.lost)} / ${fmt.int(s.gained)}`, `${fmt.int(s.unitsLost)} units on lost parcels`],
   ];
+  if (TEN() === "best") figs.push(["Viable as rental, proposed", `${fmt.int(s.rentalProp)}`, `of ${fmt.int(s.viableProp)} viable · ${fmt.int(s.rentalCur)} now`]);
   $("#figs").innerHTML = figs.map(([k, v, sub]) => `<div class="fig"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join("");
 }
 
@@ -227,6 +273,11 @@ function renderOverview() {
   $("#caseTable").innerHTML = `<thead><tr><th>Case</th><th>IZ</th><th>Viable now</th><th>Viable proposed</th><th>Lost</th><th>Gained</th><th>Units now</th><th>Units proposed</th><th>Δ units</th><th>Δ gross sf</th><th>6-story now</th><th>6-story proposed</th></tr></thead><tbody>` +
     ct.map(({ k, s }) => `<tr class="${k === caseKey ? "act" : ""}"><td>Case ${k}</td><td>${fmt.pct(caseIZ(k))}</td><td>${fmt.int(s.viableCur)}</td><td>${fmt.int(s.viableProp)}</td><td>${fmt.int(s.lost)}</td><td>${fmt.int(s.gained)}</td><td>${fmt.int(s.unitsCur)}</td><td>${fmt.int(s.unitsProp)}</td><td class="${s.unitsProp < s.unitsCur ? "neg" : "pos"}">${fmt.signed(s.unitsProp - s.unitsCur)}</td><td>${fmt.sf(s.gsfProp - s.gsfCur)}</td><td>${fmt.int(s.sixCur)}</td><td>${fmt.int(s.sixProp)}</td></tr>`).join("") + "</tbody>";
 
+  const tt = cmp.tenure[caseKey];
+  $("#tenTable").innerHTML = `<thead><tr><th>Building type</th><th>Viable now</th><th>Viable proposed</th><th>Lost</th><th>Units now</th><th>Units proposed</th><th>Δ units</th><th>Built as rental (proposed)</th></tr></thead><tbody>` +
+    E.TENURES.map((t) => { const r = tt[t]; return `<tr class="${t === TEN() ? "act" : ""}"><td>${E.TENURE_LABEL[t]}</td><td>${fmt.int(r.viableCur)}</td><td>${fmt.int(r.viableProp)}</td><td>${fmt.int(r.lost)}</td><td>${fmt.int(r.unitsCur)}</td><td>${fmt.int(r.unitsProp)}</td><td class="${r.unitsProp < r.unitsCur ? "neg" : "pos"}">${fmt.signed(r.unitsProp - r.unitsCur)}</td><td>${fmt.int(r.rentalProp)}</td></tr>`; }).join("") + "</tbody>";
+  const g = p.globals;
+  $("#tenNote").innerHTML = `Rental: ${fmt.int(g.rentUnitNsf)} sf units, ${fmt.pct(g.vacancy)} vacancy, ${fmt.usd(g.opexUnit + g.reserveUnit)} per unit opex and reserves, ${fmt.pct(g.capRate, 2)} cap rate, viable when ${g.rentTest === 1 ? `yield on cost ≥ ${fmt.pct(g.capRate + g.yocSpread, 2)}` : `profit on cost at stabilized value ≥ ${fmt.pct(g.rentHurdle)}`}. Condo units use ${fmt.int(g.unitNsf)} sf, so unit counts differ for the same building. Rental inputs are placeholders.`;
   const brk = (host, map, order) => {
     const entries = order ? order.map((k) => [k, map.get(k)]).filter((e) => e[1]) : [...map.entries()].sort((a, b) => b[1].parcels - a[1].parcels);
     const mx = Math.max(1, ...entries.map(([, r]) => r.viableCur), ...entries.map(([, r]) => r.viableProp));
@@ -245,7 +296,7 @@ function renderOverview() {
 // ------------------------------------------------------------------ parcel detail
 function parcelDetail(i) {
   const z = p.zips[P.zip[i]];
-  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], land: P.av[i] * (1 + p.globals.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0 };
+  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], land: P.av[i] * (1 + p.globals.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
   const rc = E.proForma(lot, p.scenarios.current, p.globals), rp = E.proForma(lot, p.scenarios.proposed, p.globals);
   const st = cmp.status[caseKey][i];
   const row = (l, f) => `<tr><td>${l}</td><td>${f(rc)}</td><td>${f(rp)}</td></tr>`;
@@ -259,6 +310,9 @@ function parcelDetail(i) {
     ${row("Builds", (r) => r.fp ? `${c(r).stories} stories + bsmt` : "–")}
     ${row("Gross sf", (r) => fmt.int(c(r).gsf))}
     ${row("Profit", (r) => fmt.usd(c(r).profit))}
+    ${row(`Rental ${p.globals.storiesLo} st: units · POC · yield`, (r) => r.fp ? `${r.rlo.units} · ${fmt.pct(r.rlo.poc, 1)} · ${fmt.pct(r.rlo.yoc, 2)}` : "–")}
+    ${row(`Rental ${p.globals.storiesHi} st: units · POC · yield`, (r) => r.rental[caseKey].r6.cost && r.rhi.gsf ? `${r.rhi.units} · ${fmt.pct(r.rental[caseKey].r6.poc, 1)} · ${fmt.pct(r.rental[caseKey].r6.yoc, 2)}` : "–")}
+    ${row("Builds as", (r) => (r.fp ? (c(r).tenure === "rental" ? "rental" : "condo") : "–"))}
     ${row("Viable?", (r) => c(r).viable ? '<span class="verdict y">✓ yes</span>' : '<span class="verdict n">✗ no</span>')}
     </table></div>
     <div class="acts" style="margin-top:8px"><button type="button" data-arch="${i}">Explore this lot in Lot archetypes</button></div></div>`;
@@ -433,7 +487,7 @@ function archLot() {
   const z = p.zips[a.zip] || Object.values(p.zips)[0];
   const area = a.area ?? a.w * a.d;
   const landPsf = a.kind === "parcel" ? a.land / area : a.landPsf;
-  return { w: a.w, d: a.d, area, land: landPsf * area * (1 + p.globals.landPrem), pa: z.above, pb: z.below, landPsf };
+  return { w: a.w, d: a.d, area, land: landPsf * area * (1 + p.globals.landPrem), pa: z.above, pb: z.below, rent: z.rent, landPsf };
 }
 
 function mixLabel(m) {
@@ -458,13 +512,13 @@ function renderArchetypes() {
     let vc = 0, vp = 0;
     for (const i of a.idx) { if (cc.viable[i]) vc++; if (pc.viable[i]) vp++; }
     const lost = a.idx.filter((i) => st[i] === E.STATUS.LOST).length;
-    groupLine = `<p class="small" style="flex-basis:100%;margin:0">${esc(a.label)}: <b>${fmt.int(a.count)}</b> included lots (mostly ${esc(a.zip)}, ${esc(a.topClass || "")}). Viable now <b>${fmt.int(vc)}</b>, under the proposal <b>${fmt.int(vp)}</b>, ${fmt.int(lost)} lost (Case ${caseKey}). Median assessed ${fmt.usd(a.medianAv)}.</p>`;
+    groupLine = `<p class="small" style="flex-basis:100%;margin:0">${esc(a.label)}: <b>${fmt.int(a.count)}</b> included lots (mostly ${esc(a.zip)}, ${esc(a.topClass || "")}). Viable now <b>${fmt.int(vc)}</b>, under the proposal <b>${fmt.int(vp)}</b>, ${fmt.int(lost)} lost (Case ${caseKey}). Assessed value: median <b>${fmt.usd(a.medianAv)}</b> (20th–80th percentile ${fmt.usd(a.avP20)} to ${fmt.usd(a.avP80)}). Land per lot sf: median ${fmt.usd(a.landPsf)} (20th–80th ${fmt.usd(a.landPsfP20)} to ${fmt.usd(a.landPsfP80)}).</p>`;
   } else if (a.kind === "parcel") groupLine = `<p class="small" style="flex-basis:100%;margin:0">Parcel: <b>${esc(a.label)}</b>, assessed ${fmt.usd(a.land)}.</p>`;
   $("#archLot").innerHTML = `${groupLine}
     <label class="field">Width / frontage (ft)<input type="number" id="aW" value="${a.w}" step="1" min="10"></label>
     <label class="field">Depth (ft)<input type="number" id="aD" value="${a.d}" step="1" min="10"></label>
     <label class="field">Zip (prices)<select id="aZ">${Object.keys(p.zips).map((z) => `<option ${z === a.zip ? "selected" : ""}>${z}</option>`).join("")}</select></label>
-    <label class="field">Land $/lot sf<input type="number" id="aL" value="${Math.round(lot.landPsf)}" step="5"></label>
+    <label class="field">Land $/lot sf${a.landPsfP20 ? ` <span class="small">p20 ${fmt.usd(a.landPsfP20)} · p80 ${fmt.usd(a.landPsfP80)}</span>` : ""}<input type="number" id="aL" value="${Math.round(lot.landPsf)}" step="5"></label>
     <div class="field">Lot<b style="color:var(--ink);font-size:15px">${fmt.int(lot.area)} sf · land ${fmt.usd(lot.land)}</b></div>`;
 
   const cols = ui.cols.map((col) => {
@@ -489,6 +543,8 @@ function renderArchetypes() {
     const dims = E.buildableDims(lot.w, lot.d, s);
     const pc = (v) => (v == null ? "–" : v <= 0 ? "never" : v >= 1 ? "any share" : fmt.pct(v, 1));
     const verdict = (o) => (o.viable ? '<span class="verdict y">✓ viable</span>' : '<span class="verdict n">✗ not viable</span>');
+    const ro6 = o6 ? e.ropt6 : null;
+    const rrow = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${e.fp ? f(e.ropt4) : "–"}</td><td>${ro6 ? f(ro6) : "–"}</td></tr>`;
     const row = (l, f, cls = "") => `<tr class="${cls}"><td>${l}</td><td>${optCell(e.opt4, f)}</td><td>${optCell(o6, f)}</td></tr>`;
     return `<div class="acol" data-col="${ci}">
       <div class="env"><select data-env="${ci}" aria-label="Envelope ${ci + 1}">${Object.entries(ENV_PRESETS).map(([k, v]) => `<option value="${k}" ${k === col.preset ? "selected" : ""}>${v.label}</option>`).join("")}</select>
@@ -496,8 +552,9 @@ function renderArchetypes() {
         ${envSlider(ci, "depth", "Front + rear, total", dims.depthTotal, [0, 50, 0.5])}
         ${envSlider(ci, "cov", "Max coverage", s.cov, [0.3, 1, 0.01], true)}</div>
       ${AR.sitePlan(lot, s, { fp: e.fp, eff: bo.eff }, bm || { n: 0, counts: {} }, ui.types, { id: ci, levels: bo.stories + p.globals.bsmt })}
-      <p class="small muted" style="text-align:center;margin:0">Sketch shows the ${bestH}-story option, the more profitable one here.</p>
+      <p class="small muted" style="text-align:center;margin:0">Sketch shows the ${bestH}-story condo option, the more profitable height here.</p>
       <table class="opt"><tr><th></th><th class="${bestH === 4 ? "best" : ""}">${p.globals.storiesLo} st + bsmt</th><th class="${bestH === 6 ? "best" : ""}">${p.globals.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}</th></tr>
+        <tr class="sec"><td colspan="3">Condo for sale (units at ${fmt.int(p.globals.unitNsf)} sf)</td></tr>
         ${!o6 ? `<tr><td colspan="3" class="small muted" style="text-align:left">${e.fp ? `6 stories needs a ${fmt.int(p.globals.lotThresh)} sf lot; tick “Show 6 stories even below the minimum lot” to compare.` : "Unbuildable under this envelope."}</td></tr>` : ""}
         ${row("Gross sf", (o) => fmt.int(o.gsf))}
         ${row("Efficiency", (o) => fmt.pct(o.eff))}
@@ -512,6 +569,21 @@ function renderArchetypes() {
         ${row("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
         ${row(`Hurdle ${fmt.pct(p.globals.hurdle)}`, verdict)}
         ${row("Residual land value", (o) => fmt.usd(o.rlv))}
+        <tr class="sec"><td colspan="3">Rental (units at ${fmt.int(p.globals.rentUnitNsf)} sf)</td></tr>
+        ${rrow("Units (inclusionary)", (o) => `${o.units}${o.izUnits ? ` (${o.izUnits})` : ""}`, "hd")}
+        ${rrow("Rent per nsf per year", (o) => `$${o.rentPsf.toFixed(2)}`)}
+        ${rrow("Gross potential rent", (o) => fmt.usd(o.gprMkt))}
+        ${rrow("Inclusionary rent loss", (o) => (o.izLoss ? "−" + fmt.usd(o.izLoss) : "–"))}
+        ${rrow(`Vacancy ${fmt.pct(p.globals.vacancy)}`, (o) => "−" + fmt.usd(o.vac))}
+        ${rrow("Opex + reserves", (o) => "−" + fmt.usd(o.opex))}
+        ${rrow("NOI", (o) => fmt.usd(o.noi), "hd")}
+        ${rrow(`Value at ${fmt.pct(p.globals.capRate, 2)} cap, net`, (o) => fmt.usd(o.rev))}
+        ${rrow("Total cost", (o) => fmt.usd(o.cost))}
+        ${rrow("Profit", (o) => fmt.usd(o.profit))}
+        ${rrow("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
+        ${rrow("Yield on cost", (o) => fmt.pct(o.yoc, 2))}
+        ${rrow(p.globals.rentTest === 1 ? `YoC ≥ ${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}` : `Hurdle ${fmt.pct(p.globals.rentHurdle)}`, verdict)}
+        ${rrow("Residual land value", (o) => fmt.usd(o.rlv))}
       </table>
       <p class="small">6 stories ties 4 stories below <b>${pc(be.tie)}</b> inclusionary and clears the hurdle below <b>${pc(be.hurdle)}</b>.</p>
     </div>`;
@@ -524,6 +596,7 @@ function renderArchetypes() {
   const name = (c) => (c.col.preset === "custom" ? "custom envelope" : ENV_PRESETS[c.col.preset].label.toLowerCase());
   if (A.fp && B.fp) lines.push(`Footprint ${fmt.int(A.fp)} → ${fmt.int(B.fp)} sf (${fmt.signed(B.fp - A.fp)} sf, ${((B.fp / A.fp - 1) * 100).toFixed(0)}%), so gross floor area changes by the same share on every level.`);
   else if (A.fp && !B.fp) lines.push(`The lot becomes <b>unbuildable</b> under the ${name(cols[1])}.`);
+  if (A.fp && B.fp) lines.push(`Rental ${p.globals.storiesLo}-story: units ${A.ropt4.units} → ${B.ropt4.units}, profit on cost ${fmt.pct(A.ropt4.poc, 1)} → ${fmt.pct(B.ropt4.poc, 1)}, yield on cost ${fmt.pct(A.ropt4.yoc, 2)} → ${fmt.pct(B.ropt4.yoc, 2)}.`);
   lines.push(`${p.globals.storiesLo}-story units ${A.opt4.units} → ${B.opt4.units}; profit on cost ${fmt.pct(A.opt4.poc, 1)} → ${fmt.pct(B.opt4.poc, 1)}${A.opt4.viable !== B.opt4.viable ? ` — <b>${B.opt4.viable ? "becomes" : "stops being"} viable</b>` : ""}.`);
   if (A.opt6 && B.opt6 && (A.allowed6 || ui.force6)) lines.push(`${p.globals.storiesHi}-story units ${A.opt6.units} → ${B.opt6.units}; profit on cost ${fmt.pct(A.opt6.poc, 1)} → ${fmt.pct(B.opt6.poc, 1)}${A.opt6.viable !== B.opt6.viable ? ` — <b>${B.opt6.viable ? "becomes" : "stops being"} viable</b>` : ""}.`);
   if (ui.mixMode === "hold" && A.opt4.units && B.opt4.nsf) {
@@ -650,7 +723,8 @@ async function boot() {
   p = E.clone(D);
   if (saved && saved.source === D.source && saved.p) {
     try {
-      for (const k of ["scenarios", "globals", "zips", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
+      for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
+      for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };
       p.scenarios = { current: { ...D.scenarios.current, ...saved.p.scenarios?.current }, proposed: { ...D.scenarios.proposed, ...saved.p.scenarios?.proposed } };
       if (E.CASES.includes(saved.caseKey)) caseKey = saved.caseKey;
       if (saved.mixMode) ui.mixMode = saved.mixMode;
@@ -664,6 +738,7 @@ async function boot() {
   if (matchMedia("(max-width: 760px)").matches) $$("details.grp").forEach((d) => { d.open = false; });
   bindMap(); bindParcels(); bindArchetypes(); bindAsk();
   $("#caseSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-k]"); if (b) { caseKey = b.dataset.k; recompute(); } });
+  $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
   recompute();
 }

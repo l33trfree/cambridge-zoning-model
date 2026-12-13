@@ -38,28 +38,45 @@
   "soft": 150.0,
   "saleCost": 0.05,
   "landPrem": 0.0,
-  "hurdle": 0.15
+  "hurdle": 0.15,
+  "tenure": "condo",
+  "rentUnitNsf": 850,
+  "bsmtRentDisc": 0.25,
+  "izRentDisc": 0.45,
+  "vacancy": 0.05,
+  "opexUnit": 12000,
+  "reserveUnit": 300,
+  "capRate": 0.05,
+  "rentSaleCost": 0.02,
+  "rentTest": 0,
+  "rentHurdle": 0.15,
+  "yocSpread": 0.0125
  },
  "zips": {
   "02138": {
    "above": 1050.0,
-   "below": 700.0
+   "below": 700.0,
+   "rent": 4300
   },
   "02139": {
    "above": 1000.0,
-   "below": 650.0
+   "below": 650.0,
+   "rent": 4100
   },
   "02140": {
    "above": 1000.0,
-   "below": 650.0
+   "below": 650.0,
+   "rent": 3900
   },
   "02141": {
    "above": 1000.0,
-   "below": 650.0
+   "below": 650.0,
+   "rent": 3900
   },
   "02142": {
    "above": 1000.0,
-   "below": 650.0
+   "below": 650.0,
+   "rent": 4300
   }
  },
  "include": {
@@ -271,6 +288,66 @@
    "label": "Viability hurdle: minimum profit on cost",
    "unit": "pct",
    "note": "GUESS: 15% profit on cost. A parcel is \"viable\" if margin >= hurdle."
+  },
+  "tenure": {
+   "label": "Building type",
+   "unit": "text",
+   "note": "condo = the workbook's for-sale model; rental = income approach; best = whichever pays better per parcel."
+  },
+  "rentUnitNsf": {
+   "label": "Rental average unit size (net sf)",
+   "unit": "sf",
+   "note": "GUESS: rental units run smaller than the 1,200 sf condo default. Drives rental unit count, opex and the 10-unit test."
+  },
+  "bsmtRentDisc": {
+   "label": "Basement (garden-level) rent discount",
+   "unit": "pct",
+   "note": "GUESS: below-grade units rent this much below above-grade units (condo prices imply ~33%)."
+  },
+  "izRentDisc": {
+   "label": "Inclusionary rent discount vs market",
+   "unit": "pct",
+   "note": "GUESS: inclusionary units at roughly 80% AMI rents, about 45% below new market rents."
+  },
+  "vacancy": {
+   "label": "Vacancy and credit loss",
+   "unit": "pct",
+   "note": "GUESS: stabilized."
+  },
+  "opexUnit": {
+   "label": "Operating expenses per unit per year",
+   "unit": "usd",
+   "note": "GUESS: property tax, insurance, common utilities, repairs, management."
+  },
+  "reserveUnit": {
+   "label": "Replacement reserves per unit per year",
+   "unit": "usd",
+   "note": "GUESS."
+  },
+  "capRate": {
+   "label": "Cap rate (stabilized value)",
+   "unit": "pct",
+   "note": "GUESS: value = NOI / cap rate."
+  },
+  "rentSaleCost": {
+   "label": "Cost of sale / capitalization on value",
+   "unit": "pct",
+   "note": "GUESS: deducted from stabilized value, like the condo sales cost."
+  },
+  "rentTest": {
+   "label": "Rental viability test",
+   "unit": "choice",
+   "note": "0 = profit on cost at stabilized value >= rental hurdle (same test as condos); 1 = yield on cost >= cap rate + spread."
+  },
+  "rentHurdle": {
+   "label": "Rental hurdle: profit on cost at stabilized value",
+   "unit": "pct",
+   "note": "GUESS: same 15% as condos for an even comparison."
+  },
+  "yocSpread": {
+   "label": "Required yield-on-cost spread over cap rate",
+   "unit": "pct",
+   "note": "GUESS: 125 bps. Used when the test is yield on cost."
   }
  },
  "classNotes": {

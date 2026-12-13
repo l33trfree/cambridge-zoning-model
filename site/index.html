@@ -15,7 +15,8 @@
   <div class="wrap">
     <div class="titlerow">
       <h1>Cambridge C-1 zoning playground</h1>
-      <div class="seg" id="caseSeg" role="radiogroup" aria-label="Inclusionary case"></div>
+      <div class="segs"><div class="seg" id="tenSeg" role="radiogroup" aria-label="Building type"></div>
+      <div class="seg" id="caseSeg" role="radiogroup" aria-label="Inclusionary case"></div></div>
     </div>
     <p class="finding" id="finding">Loading 10,505 Residence C-1 parcels…</p>
     <div class="figs" id="figs"></div>
@@ -44,6 +45,9 @@
     <section id="v-overview" class="view">
       <h2 class="vh">Current zoning vs proposed, all included parcels</h2>
       <div class="cmpbars" id="cmpBars"></div>
+      <h3>Condos for sale vs rental</h3>
+      <div class="scroll"><table class="data" id="tenTable"></table></div>
+      <p class="muted small" id="tenNote"></p>
       <h3>All three inclusionary cases</h3>
       <div class="scroll"><table class="data" id="caseTable"></table></div>
       <div class="two">
@@ -117,6 +121,7 @@
         <h4>Added on this site</h4>
         <ul>
           <li><b>Unit mix</b> (archetypes only) splits a building's net sf across studio / 1 BR / 2 BR / 3 BR sizes you set, using the two types that bracket the average unit. The floor sketch is schematic, not an architectural plan.</li>
+          <li><b>Rental option</b> (not in the workbook): the same envelope and height choice, with units at the rental unit size. Gross potential rent = net sf above grade × rent per nsf + basement net sf × rent per nsf × (1 − basement discount), less inclusionary share × inclusionary rent discount on the taller option. NOI = rent × (1 − vacancy) − units × (opex + reserves). Value = NOI ÷ cap rate × (1 − cost of sale). Viable when profit on cost at that value clears the rental hurdle, or (alternative test) yield on cost clears the cap rate plus a spread. <i>Best of either</i> builds the tenure that is viable, or the one with higher profit on cost. All rental inputs are placeholders.</li>
           <li><b>Archetype land value</b> is the median assessed value per lot sf of the parcels in that group.</li>
           <li><b>Ask the model</b> parses your question into sweeps, what-ifs, goal seeks and decompositions run on the same engine. It does not call an AI service.</li>
         </ul>

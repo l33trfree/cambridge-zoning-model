@@ -41,46 +41,75 @@ export function buildableDims(w, d, s) {
   };
 }
 
+export const TENURES = ["condo", "rental", "best"];
+export const TENURE_LABEL = { condo: "Condos for sale", rental: "Rental", best: "Best of either" };
+
+/** Physical building for one height: gross sf, size test, efficiency, units at a given unit size. */
+function building(fp, stories, unitNsf, g, ok) {
+  const large = (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
+    INT(fp * (stories + g.bsmt) * g.effSmall / unitNsf) >= g.smallUnits) ? 1 : 0;
+  const eff = large ? g.effLarge : g.effSmall;
+  const gsf = ok ? fp * (stories + g.bsmt) : 0;
+  return { gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
+}
+
+/** Rental operating statement and stabilized value for one building. */
+export function rentalOption(b, lot, g, iz, hs) {
+  const rentPsf = (lot.rent || 0) * 12 / g.rentUnitNsf; // $ per net sf per year, above grade
+  const gprMkt = (b.nsfA + b.nsfB * (1 - g.bsmtRentDisc)) * rentPsf;
+  const izLoss = gprMkt * iz * g.izRentDisc;
+  const gpr = gprMkt - izLoss;
+  const vac = gpr * g.vacancy;
+  const egi = gpr - vac;
+  const opex = b.units * (g.opexUnit + g.reserveUnit);
+  const noi = egi - opex;
+  const value = noi / g.capRate;
+  const rev = value * (1 - g.rentSaleCost);
+  const cost = lot.land + b.gsf * hs;
+  const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
+  const yoc = b.gsf > 0 ? noi / cost : -1;
+  const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= g.rentHurdle);
+  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
+}
+
 /**
- * Full pro forma for one lot under one scenario. Mirrors columns V..CM.
- * lot = {w, d, area, land, pa, pb}; returns both height options and the pick for each case.
+ * Full pro forma for one lot under one scenario. The condo part mirrors columns V..CM of the
+ * workbook exactly; the rental part is an added income-approach pro forma.
+ * lot = {w, d, area, land, pa, pb, rent}. g.tenure picks which result "cases" reports.
  * opts.force6 = true lets the archetype explorer evaluate 6 stories below the lot minimum.
  */
 export function proForma(lot, s, g, opts = {}) {
   const fp = floorplate(lot.w, lot.d, lot.area, s);
   const hs = g.hard + g.soft;
-  const eff = (large) => (large ? g.effLarge : g.effSmall);
+  const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fp > 0;
 
-  // ---- base (4-story) option, no inclusionary
-  const g4 = fp * (g.storiesLo + g.bsmt);
-  const large4 = (fp * (g.storiesLo + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
-    INT(fp * (g.storiesLo + g.bsmt) * g.effSmall / g.unitNsf) >= g.smallUnits) ? 1 : 0;
-  const e4 = eff(large4);
-  const units4 = INT(g4 * e4 / g.unitNsf);
+  // ---- condo for sale (workbook logic)
+  const b4 = building(fp, g.storiesLo, g.unitNsf, g, true);
+  const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
   const cost4 = lot.land + g4 * hs;
   const mkt4 = fp * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
   const rev4 = mkt4 * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
-
-  // ---- taller (6-story) option, with inclusionary
-  const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fp > 0;
-  const g6 = ok6 ? fp * (g.storiesHi + g.bsmt) : 0;
-  const large6 = (fp * (g.storiesHi + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
-    INT(fp * (g.storiesHi + g.bsmt) * g.effSmall / g.unitNsf) >= g.smallUnits) ? 1 : 0;
-  const e6 = eff(large6);
-  const units6 = INT(g6 * e6 / g.unitNsf);
+  const b6 = building(fp, g.storiesHi, g.unitNsf, g, ok6);
+  const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
   const cost6 = lot.land + g6 * hs;
   const mkt6 = ok6 ? fp * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) : 0;
 
+  // ---- rental (same envelope, rental unit size)
+  const rb4 = building(fp, g.storiesLo, g.rentUnitNsf, g, true);
+  const rb6 = building(fp, g.storiesHi, g.rentUnitNsf, g, ok6);
+  const r4 = rentalOption(rb4, lot, g, 0, hs);
+  if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
+
   const iz = { A: g.izA, B: g.izB, C: g.izC };
-  const cases = {};
+  const condo = {}, rental = {}, best = {};
   for (const k of CASES) {
     const rev6 = mkt6 * (1 - iz[k] * g.izDisc) * (1 - g.saleCost);
     const poc6 = g6 > 0 ? (rev6 - cost6) / cost6 : -1;
     const tall = poc6 > poc4;
     const poc = Math.max(poc4, poc6);
-    cases[k] = {
-      rev6, poc6, tall,
+    condo[k] = {
+      tenure: "condo", rev6, poc6, tall,
       stories: tall ? g.storiesHi : g.storiesLo,
       units: tall ? units6 : units4,
       gsf: tall ? g6 : g4,
@@ -92,12 +121,28 @@ export function proForma(lot, s, g, opts = {}) {
       cost: tall ? cost6 : cost4,
       rev: tall ? rev6 : rev4,
     };
+    const r6 = rentalOption(rb6, lot, g, iz[k], hs);
+    const rtall = r6.poc > r4.poc;
+    const rr = rtall ? r6 : r4, rbb = rtall ? rb6 : rb4;
+    rental[k] = {
+      tenure: "rental", r6, poc6: r6.poc, tall: rtall,
+      stories: rtall ? g.storiesHi : g.storiesLo,
+      units: rbb.units, gsf: rbb.gsf, nsf: rbb.gsf * rbb.eff,
+      poc: rr.poc, yoc: rr.yoc, noi: rr.noi, value: rr.value,
+      viable: fp > 0 && rr.pass ? 1 : 0,
+      izShare: rtall ? iz[k] : 0,
+      profit: rr.profit, cost: rr.cost, rev: rr.rev,
+    };
+    const c = condo[k], r = rental[k];
+    best[k] = (r.viable && !c.viable) || (r.viable === c.viable && r.poc > c.poc) ? r : c;
   }
+  const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : condo;
   return {
     fp, ok6,
-    lo: { gsf: g4, large: large4, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
-    hi: { gsf: g6, large: large6, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
-    cases,
+    lo: { gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
+    hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
+    rlo: { ...rb4, ...r4 }, rhi: { ...rb6 },
+    cases: t, condo, rental, best,
   };
 }
 
@@ -106,7 +151,7 @@ function lotOf(P, i, p) {
   return {
     w: P.w[i], d: P.d[i], area: P.area[i],
     land: P.av[i] * (1 + p.globals.landPrem),
-    pa: z ? z.above : 0, pb: z ? z.below : 0,
+    pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0,
   };
 }
 
@@ -127,8 +172,13 @@ export function evalScenario(P, p, s) {
   for (const k of CASES) {
     out[k] = {
       viable: new Uint8Array(n), units: new Int32Array(n), gsf: new Float64Array(n),
-      nsf: new Float64Array(n), stories: new Int8Array(n), poc: new Float64Array(n),
+      nsf: new Float64Array(n), stories: new Int8Array(n), poc: new Float64Array(n), rental: new Uint8Array(n),
     };
+  }
+  const byT = {};
+  for (const t of TENURES) {
+    byT[t] = {};
+    for (const k of CASES) byT[t][k] = { viable: new Uint8Array(n), units: new Int32Array(n), gsf: new Float64Array(n), rental: new Uint8Array(n) };
   }
   for (let i = 0; i < n; i++) {
     const r = proForma(lotOf(P, i, p), s, p.globals);
@@ -136,10 +186,14 @@ export function evalScenario(P, p, s) {
     for (const k of CASES) {
       const c = r.cases[k], o = out[k];
       o.viable[i] = c.viable; o.units[i] = c.units; o.gsf[i] = c.gsf; o.nsf[i] = c.nsf;
-      o.stories[i] = c.stories; o.poc[i] = c.poc;
+      o.stories[i] = c.stories; o.poc[i] = c.poc; o.rental[i] = c.tenure === "rental" ? 1 : 0;
+      for (const t of TENURES) {
+        const ct = r[t][k], bt = byT[t][k];
+        bt.viable[i] = ct.viable; bt.units[i] = ct.units; bt.gsf[i] = ct.gsf; bt.rental[i] = ct.tenure === "rental" ? 1 : 0;
+      }
     }
   }
-  return { fp, cases: out };
+  return { fp, cases: out, byT };
 }
 
 export const STATUS = { EXCLUDED: 0, BOTH: 1, LOST: 2, GAINED: 3, NEITHER: 4 };
@@ -167,7 +221,7 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       unitsLost: 0, unitsLostPropEnvelope: 0, unitsGained: 0, unitsCur: 0, unitsProp: 0,
       gsfCur: 0, gsfProp: 0, gsfLost: 0, nsfCur: 0, nsfProp: 0, capCur: 0, capProp: 0,
       unitsCapCur: 0, unitsCapProp: 0,
-      sixCur: 0, sixProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0,
+      sixCur: 0, sixProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0, rentalCur: 0, rentalProp: 0,
     };
     for (let i = 0; i < P.n; i++) {
       if (!inc[i]) { st[i] = STATUS.EXCLUDED; s.excluded++; continue; }
@@ -177,6 +231,8 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       if (B.fp[i] <= 0) s.unbuildableProp++;
       s.capCur += ca.gsf[i]; s.capProp += cb.gsf[i];
       s.unitsCapCur += ca.units[i]; s.unitsCapProp += cb.units[i];
+      if (vA && ca.rental[i]) s.rentalCur++;
+      if (vB && cb.rental[i]) s.rentalProp++;
       if (vA) {
         s.viableCur++; s.unitsCur += ca.units[i]; s.gsfCur += ca.gsf[i]; s.nsfCur += ca.nsf[i];
         if (ca.stories[i] === hi) s.sixCur++;
@@ -196,6 +252,22 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
     s.excluded = P.n - s.included;
     res.cases[k] = s;
     res.status[k] = st;
+  }
+  // condo vs rental vs best, same envelopes
+  res.tenure = {};
+  for (const k of CASES) {
+    res.tenure[k] = {};
+    for (const t of TENURES) {
+      const a2 = A.byT[t][k], b2 = B.byT[t][k];
+      const o = { viableCur: 0, viableProp: 0, unitsCur: 0, unitsProp: 0, gsfCur: 0, gsfProp: 0, lost: 0, rentalCur: 0, rentalProp: 0 };
+      for (let i = 0; i < P.n; i++) {
+        if (!inc[i]) continue;
+        if (a2.viable[i]) { o.viableCur++; o.unitsCur += a2.units[i]; o.gsfCur += a2.gsf[i]; if (a2.rental[i]) o.rentalCur++; }
+        if (b2.viable[i]) { o.viableProp++; o.unitsProp += b2.units[i]; o.gsfProp += b2.gsf[i]; if (b2.rental[i]) o.rentalProp++; }
+        if (a2.viable[i] && !b2.viable[i]) o.lost++;
+      }
+      res.tenure[k][t] = o;
+    }
   }
   return res;
 }
@@ -245,6 +317,23 @@ export function aggregate(P, p, s, inc) {
   return out;
 }
 
+/**
+ * Set a setback minimum. When it goes DOWN and the minimums now add to less than the sum-to rule,
+ * the sum-to comes down to match (front + rear, or 2 x side). Raising a minimum leaves the sum-to alone.
+ * This is how the input sliders behave, so sweeps match them.
+ */
+export function lowerMin(s, key, v) {
+  const old = s[key];
+  s[key] = v;
+  if (v >= old) return;
+  if (key === "frontMin" || key === "rearMin") {
+    const sum = s.frontMin + s.rearMin;
+    if (sum < s.frSum) s.frSum = sum;
+  } else if (key === "sideMin") {
+    if (2 * v < s.sideSum) s.sideSum = 2 * v;
+  }
+}
+
 // ------------------------------------------------------------------ sweepable variables
 // Each variable knows how to write a value into a params object.
 // scope "scenario" applies to the scenario being swept; "global" to shared assumptions.
@@ -256,10 +345,13 @@ export const VARIABLES = {
   depthTotal: { label: "Front + rear setbacks, total", unit: "ft", scope: "scenario",
     set: (p, s, v) => { s.frSum = v; const m = s.frontMin + s.rearMin; if (m > v) { s.frontMin *= v / m; s.rearMin *= v / m; } },
     get: (p, s) => Math.max(s.frSum, s.frontMin + s.rearMin) },
-  front: { label: "Front setback", unit: "ft", scope: "scenario",
-    set: (p, s, v) => { s.frontMin = v; s.frSum = 0; }, get: (p, s) => s.frontMin },
-  rear: { label: "Rear setback", unit: "ft", scope: "scenario",
-    set: (p, s, v) => { s.rearMin = v; s.frSum = 0; }, get: (p, s) => s.rearMin },
+  // front/rear minimums keep the scenario's front+rear sum-to rule, as the workbook does
+  front: { label: "Front setback minimum", unit: "ft", scope: "scenario",
+    set: (p, s, v) => { lowerMin(s, "frontMin", v); }, get: (p, s) => s.frontMin },
+  rear: { label: "Rear setback minimum", unit: "ft", scope: "scenario",
+    set: (p, s, v) => { lowerMin(s, "rearMin", v); }, get: (p, s) => s.rearMin },
+  sideMinOnly: { label: "Side setback minimum (each side)", unit: "ft", scope: "scenario",
+    set: (p, s, v) => { lowerMin(s, "sideMin", v); }, get: (p, s) => s.sideMin },
   allAround: { label: "Uniform setback on all four sides", unit: "ft", scope: "scenario",
     set: (p, s, v) => { s.frontMin = v; s.rearMin = v; s.frSum = 2 * v; s.sideMin = v; s.sideSum = 2 * v; },
     get: (p, s) => s.sideMin },
@@ -282,6 +374,14 @@ export const VARIABLES = {
   unitNsf: { label: "Average unit size", unit: "sf", scope: "global", set: (p, s, v) => { p.globals.unitNsf = v; }, get: (p) => p.globals.unitNsf },
   saleCost: { label: "Sales cost", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.saleCost = v; }, get: (p) => p.globals.saleCost },
   landPrem: { label: "Land premium over assessed value", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.landPrem = v; }, get: (p) => p.globals.landPrem },
+  rent: { label: "Rents (all zips, % of input)", unit: "pctx", scope: "global", rental: true,
+    set: (p, s, v, base) => { for (const z in p.zips) p.zips[z].rent = base.zips[z].rent * v; }, get: () => 1 },
+  capRate: { label: "Cap rate", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.capRate = v; }, get: (p) => p.globals.capRate },
+  opexUnit: { label: "Operating expenses per unit", unit: "usd", scope: "global", rental: true, set: (p, s, v) => { p.globals.opexUnit = v; }, get: (p) => p.globals.opexUnit },
+  vacancy: { label: "Vacancy and credit loss", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.vacancy = v; }, get: (p) => p.globals.vacancy },
+  rentUnitNsf: { label: "Rental average unit size", unit: "sf", scope: "global", rental: true, set: (p, s, v) => { p.globals.rentUnitNsf = v; }, get: (p) => p.globals.rentUnitNsf },
+  izRentDisc: { label: "Inclusionary rent discount", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.izRentDisc = v; }, get: (p) => p.globals.izRentDisc },
+  rentHurdle: { label: "Rental profit-on-cost hurdle", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.rentHurdle = v; }, get: (p) => p.globals.rentHurdle },
   effLarge: { label: "Efficiency, large building", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.effLarge = v; }, get: (p) => p.globals.effLarge },
 };
 
@@ -364,6 +464,12 @@ export function areaArchetypes(P, p, centers = [2500, 3000, 3500, 4000, 4500, 50
 }
 
 function median(arr) { if (!arr.length) return 0; const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; }
+/** Percentile (0-1) with linear interpolation. */
+export function quantile(arr, q) {
+  if (!arr.length) return 0;
+  const a = [...arr].sort((x, y) => x - y), pos = (a.length - 1) * q, lo = Math.floor(pos);
+  return a[lo] + (a[Math.min(lo + 1, a.length - 1)] - a[lo]) * (pos - lo);
+}
 
 function summarizeGroup(P, idx, base) {
   const zc = {};
@@ -372,12 +478,14 @@ function summarizeGroup(P, idx, base) {
   const cc = {};
   for (const i of idx) { const c = P.classes[P.cls[i]]; cc[c] = (cc[c] || 0) + 1; }
   const area = base.area || base.w * base.d;
-  const landPsf = median(idx.map((i) => P.av[i] / Math.max(1, P.area[i])));
+  const psf = idx.map((i) => P.av[i] / Math.max(1, P.area[i])), avs = idx.map((i) => P.av[i]);
+  const landPsf = median(psf);
   return {
     ...base, area, count: idx.length, zip, zips: zc,
     topClass: Object.entries(cc).sort((a, b) => b[1] - a[1])[0][0],
     landPsf, land: landPsf * area,
-    medianAv: median(idx.map((i) => P.av[i])),
+    medianAv: median(avs), avP20: quantile(avs, 0.2), avP80: quantile(avs, 0.8),
+    landPsfP20: quantile(psf, 0.2), landPsfP80: quantile(psf, 0.8),
     medianUnits0: median(idx.map((i) => P.units0[i])),
     idx,
   };

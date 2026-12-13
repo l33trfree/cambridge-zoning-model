@@ -136,6 +136,29 @@ for r in range(56, 133):
     include[str(c).strip()] = (str(cell(f"C{r}")).strip().upper() == "Y")
     class_notes[str(c).strip()] = cell(f"E{r}") or ""
 
+# ---------------------------------------------------------------- rental (site assumptions, not in the workbook)
+# Placeholders for the rental comparison. Every value is a guess to be replaced with local data.
+RENT_BY_ZIP = {"02138": 4300, "02139": 4100, "02140": 3900, "02141": 3900, "02142": 4300}
+for z in zips:
+    zips[z]["rent"] = RENT_BY_ZIP.get(z, 4000)
+rental_rows = [
+    ("tenure", "condo", "Building type", "text", "condo = the workbook's for-sale model; rental = income approach; best = whichever pays better per parcel."),
+    ("rentUnitNsf", 850, "Rental average unit size (net sf)", "sf", "GUESS: rental units run smaller than the 1,200 sf condo default. Drives rental unit count, opex and the 10-unit test."),
+    ("bsmtRentDisc", 0.25, "Basement (garden-level) rent discount", "pct", "GUESS: below-grade units rent this much below above-grade units (condo prices imply ~33%)."),
+    ("izRentDisc", 0.45, "Inclusionary rent discount vs market", "pct", "GUESS: inclusionary units at roughly 80% AMI rents, about 45% below new market rents."),
+    ("vacancy", 0.05, "Vacancy and credit loss", "pct", "GUESS: stabilized."),
+    ("opexUnit", 12000, "Operating expenses per unit per year", "usd", "GUESS: property tax, insurance, common utilities, repairs, management."),
+    ("reserveUnit", 300, "Replacement reserves per unit per year", "usd", "GUESS."),
+    ("capRate", 0.05, "Cap rate (stabilized value)", "pct", "GUESS: value = NOI / cap rate."),
+    ("rentSaleCost", 0.02, "Cost of sale / capitalization on value", "pct", "GUESS: deducted from stabilized value, like the condo sales cost."),
+    ("rentTest", 0, "Rental viability test", "choice", "0 = profit on cost at stabilized value >= rental hurdle (same test as condos); 1 = yield on cost >= cap rate + spread."),
+    ("rentHurdle", 0.15, "Rental hurdle: profit on cost at stabilized value", "pct", "GUESS: same 15% as condos for an even comparison."),
+    ("yocSpread", 0.0125, "Required yield-on-cost spread over cap rate", "pct", "GUESS: 125 bps. Used when the test is yield on cost."),
+]
+for key, val, label, unit, note in rental_rows:
+    g[key] = val
+    meta[key] = {"label": label, "unit": unit, "note": note}
+
 defaults = {
     "scenarios": scen,
     "globals": g,

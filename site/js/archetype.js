@@ -1,8 +1,8 @@
 // Archetype explorer: one representative lot, two setback envelopes side by side,
 // basement + 4 stories (no inclusionary) vs basement + 6 stories (inclusionary).
-import { proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity } from "./engine.js";
+import { lowerMin, proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity } from "./engine.js";
 import { fmt, esc, lineChart } from "./charts.js";
-import { breakEvenIZ, COLORS } from "./ask.js";
+import { breakEvenIZ, COLORS, bindingNote } from "./ask.js";
 
 export const MIX_COLORS = { studio: "#9dc8f7", br1: "#519ced", br2: "#2370cd", br3: "#0e3d7e" };
 
@@ -74,7 +74,7 @@ export function lotFromArchetype(a, p) {
 export function evalLot(lot, s, p, caseKey, force6) {
   const r = proForma(lot, s, p.globals, { force6 });
   const iz = p.globals["iz" + caseKey];
-  const c = r.cases[caseKey];
+  const c = r.condo[caseKey];
   const rev6 = c.rev6;
   const opt4 = { stories: p.globals.storiesLo, gsf: r.lo.gsf, eff: r.lo.eff, nsf: r.lo.gsf * r.lo.eff, units: r.lo.units, izUnits: 0, mkt: r.lo.mkt, rev: r.lo.rev, cost: r.lo.cost, profit: r.lo.rev - r.lo.cost, poc: r.lo.poc };
   const opt6 = r.hi.gsf > 0
@@ -84,7 +84,15 @@ export function evalLot(lot, s, p, caseKey, force6) {
     o.viable = r.fp > 0 && o.poc >= p.globals.hurdle;
     o.rlv = o.rev / (1 + p.globals.hurdle) - o.gsf * (p.globals.hard + p.globals.soft); // residual land value
   }
-  return { r, fp: r.fp, opt4, opt6, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
+  // rental options on the same envelope
+  const g = p.globals, rr6 = r.rental[caseKey].r6;
+  const ropt4 = { stories: g.storiesLo, ...r.rlo, izUnits: 0 };
+  const ropt6 = r.rhi.gsf > 0 ? { stories: g.storiesHi, ...r.rhi, ...rr6, izUnits: Math.round(r.rhi.units * iz) } : null;
+  for (const o of [ropt4, ropt6]) if (o) {
+    o.viable = r.fp > 0 && o.pass;
+    o.rlv = o.rev / (1 + g.rentHurdle) - o.gsf * (g.hard + g.soft);
+  }
+  return { r, fp: r.fp, opt4, opt6, ropt4, ropt6, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
 }
 
 /** Sweep a setback variable for one lot: floorplate, units and POC of both options. */
@@ -93,8 +101,8 @@ export function lotSweep(lot, baseS, p, caseKey, varKey, xs, force6) {
     sideEach: (s, v) => { s.sideMin = v; s.sideSum = 2 * v; },
     allAround: (s, v) => { s.sideMin = v; s.sideSum = 2 * v; s.frontMin = v; s.rearMin = v; s.frSum = 2 * v; },
     depthTotal: (s, v) => { s.frSum = v; const m = s.frontMin + s.rearMin; if (m > v) { s.frontMin *= v / m; s.rearMin *= v / m; } },
-    front: (s, v) => { s.frontMin = v; s.frSum = 0; },
-    rear: (s, v) => { s.rearMin = v; s.frSum = 0; },
+    front: (s, v) => { lowerMin(s, "frontMin", v); },
+    rear: (s, v) => { lowerMin(s, "rearMin", v); },
   };
   return xs.map((x) => {
     const s = clone(baseS); setters[varKey](s, x);
@@ -144,6 +152,8 @@ export function renderLotSweep(host, lot, baseS, p, caseKey, varKey, force6) {
   else if (rows[0].p4 < p.globals.hurdle) bullets.push(`Even at ${rows[0].x} ft this lot does not clear the ${fmt.pct(p.globals.hurdle)} hurdle at ${p.globals.storiesLo} stories.`);
   const effJump = rows.find((r, i) => i > 0 && r.fp > 0 && r.e4 > rows[i - 1].e4);
   if (effJump) bullets.push(`At <b>${effJump.x} ft</b> the ${p.globals.storiesLo}-story building drops under ${fmt.int(p.globals.smallGsf)} gross sf / ${p.globals.smallUnits} units and is treated as a small building (${fmt.pct(p.globals.effSmall)} efficiency instead of ${fmt.pct(p.globals.effLarge)}), so profit on cost jumps back up — a threshold, not a smooth curve.`);
+  const bn = bindingNote(varKey === "sideEach" ? "sideMinOnly" : varKey, baseS, "this envelope");
+  if (bn && (varKey === "front" || varKey === "rear" || varKey === "depthTotal")) bullets.push(bn.text);
   if (unb) bullets.push(`At <b>${unb.x} ft</b> the buildable width or depth drops under ${baseS.minDim} ft and the lot becomes unbuildable.`);
   for (const c of cross) marks.push({ x: c.x, label: `${c.h}-st < hurdle` });
 

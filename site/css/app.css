@@ -215,3 +215,8 @@ table.mini th:first-child,table.mini td:first-child{text-align:left}
 .sm3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
 @media (prefers-reduced-motion:no-preference){.hb .tr i{transition:width .25s}}
 table.data td:first-child{white-space:nowrap}
+.segs{display:flex;flex-wrap:wrap;gap:8px}
+.ctrl .drv{font-size:12px;margin:2px 0 0;color:var(--ink)}
+.ctrl .row.sel{grid-template-columns:minmax(0,1fr) 32px}
+.ctrl select{width:100%;font-size:14px}
+.opt tr.sec td{padding-top:12px;font-weight:700;color:var(--ink);border-bottom:2px solid var(--line)}
