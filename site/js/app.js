@@ -262,7 +262,8 @@ function renderTenureSeg() {
 }
 function renderHeightSeg() {
   const lo = p.globals.storiesLo;
-  $("#htSeg").innerHTML = `<span class="seglab">No-IZ max</span>` + [4, 3].map((n) => `<button type="button" role="radio" aria-checked="${n === lo}" data-h="${n}" title="Maximum height for a project with no inclusionary units">${n} stories</button>`).join("");
+  const hi = p.globals.storiesHi;
+  $("#htSeg").innerHTML = [4, 3].map((n) => `<button type="button" role="radio" aria-checked="${n === lo}" data-h="${n}" title="${n} stories without inclusionary, +${hi - n} more (${hi} total) with inclusionary">${n}+${hi - n}</button>`).join("");
 }
 function renderAddSeg() {
   const on = !!p.globals.addOn;
