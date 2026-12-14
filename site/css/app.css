@@ -65,7 +65,7 @@ details.grp>summary .chg{font:500 12px Inter,sans-serif;color:var(--coral);margi
 .ctrl{padding:4px 0 6px}
 .ctrl .lab{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;align-items:baseline}
 .ctrl .lab span{flex:1}
-.ctrl .row{display:grid;grid-template-columns:minmax(0,1fr) 72px 26px;gap:6px;align-items:center}
+.ctrl .row{display:grid;grid-template-columns:minmax(0,1fr) 92px 26px;gap:6px;align-items:center}
 .ctrl input[type=number]{width:100%;padding:3px 6px;min-height:30px;text-align:right;font-size:14px}
 .ctrl .rs{min-height:28px;padding:0;width:26px;font-size:15px;visibility:hidden}
 .ctrl.changed .rs{visibility:visible}

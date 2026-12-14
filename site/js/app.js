@@ -85,22 +85,22 @@ function updateDerived() {
 }
 
 const SHORT_LABEL = {
-  frontMin: "Front min", rearMin: "Rear min", frSum: "Front + rear ≥", sideMin: "Side min (each)", sideSum: "Sides total ≥",
-  cov: "Max coverage", minDim: "Min buildable width / depth", izBsmt: "Bsmt counts toward IZ trigger",
-  izA: "Case A IZ share", izB: "Case B IZ share", izC: "Case C IZ share", izDisc: "IZ price discount",
-  lotThresh: "Min lot for taller option", storiesHi: "Taller option stories", storiesLo: "Base option stories", bsmt: "Bsmt levels",
-  smallGsf: "Small bldg: gsf <", smallUnits: "Small bldg: units <", capLo: "Hold base option under IZ trigger", effLo: "Efficiency, base option",
-  bsmtInTest: "Basement counts as GFA", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
-  exStories: "Existing stories (est.)", addHardPrem: "Addition hard-cost premium", addUp: "Can add a floor",
-  hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Broker fee %", landPrem: "Land premium over assessed",
+  frontMin: "Front min (ft)", rearMin: "Rear min (ft)", frSum: "Front + rear ≥ (ft)", sideMin: "Side min, each (ft)", sideSum: "Sides total ≥ (ft)",
+  cov: "Max coverage (%)", minDim: "Min buildable width / depth (ft)", izBsmt: "Bsmt counts toward IZ trigger (1 = yes)",
+  izA: "Case A IZ share (%)", izB: "Case B IZ share (%)", izC: "Case C IZ share (%)", izDisc: "IZ price discount (%)",
+  lotThresh: "Min lot for taller option (sf)", storiesHi: "Taller option (stories)", storiesLo: "Base option (stories)", bsmt: "Bsmt levels (#)",
+  smallGsf: "Small bldg below (gsf)", smallUnits: "Small bldg below (units)", capLo: "Hold base option under IZ trigger (1 = yes)", effLo: "Efficiency, base option (%)",
+  bsmtInTest: "Basement counts as GFA (1 = yes)", effSmall: "Efficiency, small bldg (%)", effLarge: "Efficiency, large bldg (%)", unitNsf: "Avg unit size (nsf)",
+  exStories: "Existing bldg height (stories)", addHardPrem: "Addition hard-cost premium (%)", addUp: "Can add a floor (1 = yes)",
+  hard: "Hard cost ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
-  sDesign: "Design & pre-con / gsf", sCons: "Permits, insur., taxes / gsf", sClose: "Appraisal, title, closing / gsf", sCont: "Contingency / gsf",
-  prime: "Prime rate", debtSpread: "Spread over prime", debtFee: "Debt fee", ltc: "Constr. loan-to-cost", landLtv: "Land loan-to-value",
-  equityRate: "Cost of equity / yr", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)",
-  bmSmall: "Build mo, small", projSmall: "Small: ≤ units", bmLarge: "Build mo, large", projLarge: "Large: ≥ units", sellMonths: "Sell-out / lease-up (mo)",
-  rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount", izRentDisc: "IZ rent discount", vacancy: "Vacancy & credit loss",
-  opexUnit: "Opex / unit / yr", reserveUnit: "Reserves / unit / yr", capRate: "Cap rate", rentSaleCost: "Sale cost on value",
-  yocSpread: "Yield-on-cost spread over cap",
+  sDesign: "Design & pre-con ($/gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
+  prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
+  equityRate: "Cost of equity (%/yr)", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)",
+  bmSmall: "Build time, small (mo)", projSmall: "Small project ≤ (units)", bmLarge: "Build time, large (mo)", projLarge: "Large project ≥ (units)", sellMonths: "Sell-out / lease-up (mo)",
+  rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount (%)", izRentDisc: "IZ rent discount (%)", vacancy: "Vacancy & credit loss (%)",
+  opexUnit: "Opex ($/unit/yr)", reserveUnit: "Reserves ($/unit/yr)", capRate: "Cap rate (%)", rentSaleCost: "Sale cost on value (%)",
+  yocSpread: "Yield-on-cost spread over cap (%)",
 };
 const L = (k) => SHORT_LABEL[k] || D.meta[k].label;
 const SHORT_NOTES = {
@@ -140,10 +140,10 @@ function buildControls() {
   for (const z of Object.keys(D.zips)) DERIVED[`zips|${z}|rent`] = rentDerived(z);
   groups.push(`<details class="grp" data-g="rental"><summary>Rental (vs condos for sale)<span class="chg"></span></summary>
     ${ctrlSelect("globals|rentTest", "Rental test", [[0, "Same as condos, at stabilized value"], [1, "Yield on cost ≥ cap + spread"]], "Rental inputs are placeholders added on this site, not from the workbook. Switch the header to Rental or Best of either to use them.")}
-    ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent / unit / mo`, "usd", [1500, 8000, 25])).join("")}
+    ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent ($/unit/mo)`, "usd", [1500, 8000, 25])).join("")}
     ${RG.map(([k, r]) => ctrl(`globals|${k}`, L(k), D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   groups.push(`<details class="grp"><summary>Sale prices by zip ($/net sf)<span class="chg"></span></summary>${Object.keys(D.zips).map((z) =>
-    ctrl(`zips|${z}|above`, `${z} above grade`, "usd", [500, 1600, 10]) + ctrl(`zips|${z}|below`, `${z} bsmt`, "usd", [300, 1200, 10])).join("")}</details>`);
+    ctrl(`zips|${z}|above`, `${z} above grade ($/nsf)`, "usd", [500, 1600, 10]) + ctrl(`zips|${z}|below`, `${z} bsmt ($/nsf)`, "usd", [300, 1200, 10])).join("")}</details>`);
   const counts = {};
   for (let i = 0; i < P.n; i++) counts[P.cls[i]] = (counts[P.cls[i]] || 0) + 1;
   const cls = P.classes.map((c, i) => ({ c, n: counts[i] || 0 })).sort((a, b) => b.n - a.n);
