@@ -249,9 +249,14 @@ function renderHeightSeg() {
   const lo = p.globals.storiesLo;
   $("#htSeg").innerHTML = `<span class="seglab">No-IZ max</span>` + [4, 3].map((n) => `<button type="button" role="radio" aria-checked="${n === lo}" data-h="${n}" title="Maximum height for a project with no inclusionary units">${n} stories</button>`).join("");
 }
+function renderAddSeg() {
+  const on = !!p.globals.addOn;
+  $("#addSeg").innerHTML = `<span class="seglab">Additions</span>` + [[0, "Off"], [1, "On"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${on === !!v}" data-a="${v}" title="Where no teardown pencils, keep the existing building and add on to it (no land cost, at most one added floor)">${l}</button>`).join("");
+}
 function renderCaseSeg() {
   renderTenureSeg();
   renderHeightSeg();
+  renderAddSeg();
   $("#caseSeg").hidden = !ui.showCases;
   $("#caseSeg").innerHTML = E.CASES.map((k) => `<button type="button" role="radio" aria-checked="${k === caseKey}" data-k="${k}">Case ${k} · IZ ${fmt.pct(caseIZ(k))}</button>`).join("");
 }
@@ -1042,6 +1047,7 @@ async function boot() {
   bindMap(); bindParcels(); bindArchetypes(); bindAsk();
   $("#caseSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-k]"); if (b) { caseKey = b.dataset.k; recompute(); } });
   $("#htSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-h]"); if (b) { p.globals.storiesLo = +b.dataset.h; syncControls(); schedule(); commit(); } });
+  $("#addSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-a]"); if (b) { p.globals.addOn = +b.dataset.a; syncControls(); schedule(); commit(); } });
   $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
   recompute();

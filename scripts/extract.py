@@ -200,7 +200,7 @@ cost_rows = [
     ("bmLarge", 24, "Construction months, larger projects", "mo", "For buildings at or above the larger-project unit count; linear in between."),
     ("projLarge", 20, "Larger project: from this many units", "units", "Construction months rise in a straight line from the small-project count to this one. Set it to 10 for a step at 10 units."),
     ("sellMonths", 6, "Sell-out or lease-up period (months)", "mo", "Loans fully outstanding until units close or the rental stabilizes."),
-    ("addOn", 1, "Allow additions to existing buildings", "bool", "Always on: each parcel with a building can keep it and add on (no land cost) when that beats tearing down. The workbook check turns it off."),
+    ("addOn", 0, "Allow additions to existing buildings", "bool", "Off by default (switch in the header): when on, each parcel with a building can keep it and add on (no land cost) where no teardown pencils. The workbook check turns it off."),
     ("exStories", 2.5, "Existing building stories (assumed)", "n", "GUESS: the assessor data has living area but no footprint or story count; existing footprint = living area / this."),
     ("addHardPrem", 0.15, "Addition hard-cost premium", "pct", "GUESS: building onto an existing structure costs this much more per sf than new construction."),
     ("addUp", 1, "Additions can add a floor", "bool", "1 = add one floor on top (never more than one, nor above the no-inclusionary height) as well as building outward; 0 = outward / back-yard additions only, at the existing height."),
