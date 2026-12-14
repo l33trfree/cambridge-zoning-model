@@ -299,7 +299,7 @@ function renderHeader() {
 
 // ------------------------------------------------------------------ views
 const VIEWS = ["overview", "ask", "insights", "address", "archetypes", "map", "parcels", "method", "feedback"];
-function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
+function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "insights"; }
 // drag the inputs panel's right edge to resize it (saved per browser)
 function initResizer() {
   const app = $(".app"), bar = $("#ctlResizer"), KEY = "c1-ctl-w2", MIN = 220, DEF = 390;

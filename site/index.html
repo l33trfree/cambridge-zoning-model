@@ -41,10 +41,10 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#map">Map</a><a href="#ask">Ask the model</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#parcels">Parcels</a><a href="#method">Method</a><a href="#feedback">Feedback</a>
+      <a href="#insights">Insights</a><a href="#overview">Overview</a><a href="#map">Map</a><a href="#ask">Ask the model</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#parcels">Parcels</a><a href="#method">Method</a><a href="#feedback">Feedback</a>
     </nav>
 
-    <section id="v-overview" class="view">
+    <section id="v-overview" class="view" hidden>
       <h2 class="vh">Current zoning vs proposed, all included parcels</h2>
       <div class="cmpbars" id="cmpBars"></div>
       <h3>Condos for sale vs rental</h3>
@@ -103,7 +103,7 @@
       <div id="mapDetail"></div>
     </section>
 
-    <section id="v-insights" class="view" hidden>
+    <section id="v-insights" class="view">
       <h2 class="vh">Key findings on the CDD proposal</h2>
       <p class="muted small">Computed live from the model with the inputs in the sidebar; change an input and these update.</p>
       <p id="insStatus" class="small muted" aria-live="polite"></p>
