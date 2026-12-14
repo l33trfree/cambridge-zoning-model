@@ -16,7 +16,7 @@ let P, D, p, cmp, committed;
 let caseKey = "A";
 const undoStack = [];
 const ui = {
-  arch: null, mixMode: "hold", force6: false, lotSweepVar: "sideEach",
+  arch: null, mixMode: "hold", force6: false, showCases: false, lotSweepVar: "sideEach",
   types: E.clone(E.DEFAULT_UNIT_TYPES),
   cols: [{ preset: "current", s: null }, { preset: "proposed", s: null }],
   mapShow: { 1: true, 2: true, 3: true, 4: true, 0: false },
@@ -109,7 +109,7 @@ function buildControls() {
   groups.push(scen("proposed", "Proposed zoning (CDD 6/25/26)", true));
   groups.push(scen("current", "Current zoning (baseline)", false));
   for (const [title, items] of GG) {
-    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
+    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${title.startsWith("Incl") ? `<label class="chk"><input type="checkbox" id="showCases" ${ui.showCases ? "checked" : ""}> Compare inclusionary cases (show the Case A / B / C switch at the top)</label>` : ""}${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
   groups.push(`<details class="grp" data-g="soft"><summary>Soft costs and financing<span class="chg"></span></summary>
     <p class="note muted small">Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf. Switch the method to compare.</p>
@@ -149,6 +149,10 @@ function buildControls() {
       } else setPath(p, path, v);
       syncCtrl(c);
       schedule();
+    } else if (ev.target.id === "showCases") {
+      ui.showCases = ev.target.checked;
+      if (!ui.showCases) caseKey = "A";
+      recompute();
     } else if (ev.target.dataset.cls) {
       p.include[ev.target.dataset.cls] = ev.target.checked;
       schedule(); commit();
@@ -214,7 +218,7 @@ function commit() {
   $("#undoBtn").disabled = !undoStack.length;
   save();
 }
-function save() { store.set({ source: D.source, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6 }); }
+function save() { store.set({ source: D.source, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
 
 // ------------------------------------------------------------------ recompute
 let pending = false;
@@ -245,6 +249,7 @@ function renderHeightSeg() {
 function renderCaseSeg() {
   renderTenureSeg();
   renderHeightSeg();
+  $("#caseSeg").hidden = !ui.showCases;
   $("#caseSeg").innerHTML = E.CASES.map((k) => `<button type="button" role="radio" aria-checked="${k === caseKey}" data-k="${k}">Case ${k} · IZ ${fmt.pct(caseIZ(k))}</button>`).join("");
 }
 function delta(a, b, f = fmt.int, pctToo = true) {
@@ -1018,6 +1023,8 @@ async function boot() {
       if (saved.mixMode) ui.mixMode = saved.mixMode;
       if (Array.isArray(saved.types) && saved.types.length === ui.types.length) ui.types = saved.types;
       ui.force6 = !!saved.force6;
+      ui.showCases = !!saved.showCases;
+      if (!ui.showCases) caseKey = "A";
     } catch { p = E.clone(D); }
   }
   committed = E.clone(p);

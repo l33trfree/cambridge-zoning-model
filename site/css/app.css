@@ -29,6 +29,7 @@ code{overflow-wrap:anywhere;font-size:.9em}
 .titlerow{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 .finding{font-size:clamp(17px,1.6vw,21px);max-width:none;margin:10px 0 16px;color:var(--lime)}
 .finding b{color:#fff}
+.seg[hidden]{display:none}
 .seg{display:flex;background:rgba(255,255,255,.1);border-radius:10px;padding:3px;gap:3px}
 .seg button{background:transparent;border:0;color:#fff;min-height:38px;border-radius:8px;padding:6px 12px;font-size:14px}
 .seg button[aria-checked=true]{background:var(--lime);color:#00463c;font-weight:600}
