@@ -92,7 +92,7 @@ const SHORT_LABEL = {
   smallGsf: "Small bldg: gsf <", smallUnits: "Small bldg: units <", capLo: "Hold base option under IZ trigger", effLo: "Efficiency, base option",
   bsmtInTest: "Bsmt counts in large-bldg test", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
   exStories: "Existing stories (est.)", addHardPrem: "Addition hard-cost premium", addUp: "Can add a floor",
-  hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Sales cost", landPrem: "Land premium over assessed",
+  hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Broker fee %", landPrem: "Land premium over assessed",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
   sDesign: "Design & pre-con / gsf", sCons: "Permits, insur., taxes / gsf", sClose: "Appraisal, title, closing / gsf", sCont: "Contingency / gsf",
   prime: "Prime rate", debtSpread: "Spread over prime", debtFee: "Debt fee", ltc: "Constr. loan-to-cost", landLtv: "Land loan-to-value",
