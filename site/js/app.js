@@ -592,16 +592,25 @@ function addressReport(i) {
     const pool = opts.filter((x) => ten === "best" || x.t === ten);
     // a teardown that pencils comes first; an addition only where no teardown does (as in the engine)
     const best = pool.filter((x) => x.o.viable && !x.add).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => x.o.viable).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => !x.add).sort((a, b) => b.o.poc - a.o.poc)[0] || pool[0] || null;
-    return { name, s, e, opts, best };
+    // the addition on its own, whether or not additions are switched on
+    const addAlt = e.fp ? E.additionOption(lot, s, { ...g, addOn: 1 }, e.fp, e.r.cp) : null;
+    return { name, s, e, opts, best, addAlt: addAlt && addAlt.units > 0 ? addAlt : null };
   });
   const cpUnits = (o) => o.stack || E.costStack(lot.land, o.gsf, o.units, sc[0].e.r.cp);
+  const addNote = (x) => {
+    const a = x.addAlt, b = x.best;
+    if (!a || !a.viable || (b && b.add)) return b && b.add ? `<p class="addnote"><b>Viable as an addition only</b>: no teardown pencils here.</p>` : "";
+    const txt = `${a.units} new unit${a.units === 1 ? "" : "s"}, ${fmt.int(a.gsf)} gsf added, profit ${fmt.usd(a.profit)}`;
+    if (b && b.o.viable) return `<p class="addnote">Also viable as an addition to the existing building (${txt}).</p>`;
+    return `<p class="addnote"><b>Viable as an addition</b>: keeping the existing ${fmt.int(P.liv[i])} sf building and adding on pencils (${txt}, no land cost).${g.addOn ? "" : " Additions are switched off, so this parcel isn't counted as viable; turn on “Allow additions” in the inputs to count it."}</p>`;
+  };
   const verdictCard = (x) => {
     const b = x.best;
     if (!x.e.fp) { const d = E.buildableDims(lot.w, lot.d, x.s); return `<div class="n"><div class="t">${x.name}</div><div class="b">Unbuildable</div><div class="small">Buildable ${d.bw < x.s.minDim ? `width ${d.bw.toFixed(1)} ft` : `depth ${d.bd.toFixed(1)} ft`} is under the ${x.s.minDim} ft minimum.</div></div>`; }
     if (!b) return `<div class="n"><div class="t">${x.name}</div><div class="b">No option</div></div>`;
     return `<div class="${b.o.viable ? "y" : "n"}"><div class="t">${x.name} · best option</div><div class="b">${b.o.viable ? "Pencils" : "Doesn't pencil"}: ${esc(b.k)}</div>
       <div class="small">${b.o.units} units · ${fmt.int(b.o.gsf)} gsf · profit ${fmt.usd(b.o.profit)} (${fmt.pct(b.o.poc, 1)} on cost) · needs ${fmt.usd(Math.max(g.minProfit, g.minProfitPct * b.o.cost))}</div>
-      <div class="small">${b.add ? `Keeps the existing ${fmt.int(P.liv[i])} sf building and adds ${fmt.int(b.o.gsf)} gsf; no land cost.` : `Land that would just pencil: <b>${fmt.usd(b.o.rlv)}</b> vs assessed ${fmt.usd(lot.land)}`}</div></div>`;
+      <div class="small">${b.add ? `Keeps the existing ${fmt.int(P.liv[i])} sf building and adds ${fmt.int(b.o.gsf)} gsf; no land cost.` : `Land that would just pencil: <b>${fmt.usd(b.o.rlv)}</b> vs assessed ${fmt.usd(lot.land)}`}</div>${addNote(x)}</div>`;
   };
   const col = (x, ci) => {
     const b = x.best;
