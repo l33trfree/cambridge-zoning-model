@@ -146,7 +146,7 @@ export function reqPoc(cost, g, hurdle = g.hurdle) {
   return cost > 0 ? Math.max(g.minProfit, g.minProfitPct * cost) / cost : Infinity;
 }
 export function testLabel(g, hurdle = g.hurdle) {
-  return g.profitTest === "min" ? `Profit ≥ greater of $${(g.minProfit / 1e6).toFixed(g.minProfit % 1e6 ? 2 : 0)}M or ${Math.round(g.minProfitPct * 1000) / 10}% of cost` : `Profit on cost ≥ ${Math.round(hurdle * 1000) / 10}%`;
+  return g.profitTest === "min" ? `Profit ≥ greater of $${g.minProfit < 1e6 ? `${Math.round(g.minProfit / 1e3)}k` : `${(g.minProfit / 1e6).toFixed(g.minProfit % 1e6 ? 2 : 0)}M`} or ${Math.round(g.minProfitPct * 1000) / 10}% of cost` : `Profit on cost ≥ ${Math.round(hurdle * 1000) / 10}%`;
 }
 /** Residual land value: the land price at which this building just passes the test. */
 export function residualLand(rev, gsf, units, cp, g, hurdle = g.hurdle) {
