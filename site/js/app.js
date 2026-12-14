@@ -1077,6 +1077,14 @@ async function boot() {
   $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
   initResizer();
+  const ts = $("#themeSel");
+  ts.value = document.documentElement.dataset.theme || "auto";
+  ts.addEventListener("change", () => {
+    const t = ts.value;
+    if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("c1-theme", t); } catch (e) {}
+    schedule();
+  });
   // ⓘ notes: click (or tap / Enter) to open, click elsewhere or Escape to close
   const closeTips = (keep) => $$(".info[aria-expanded=true]").forEach((b) => { if (b !== keep) b.setAttribute("aria-expanded", "false"); });
   document.addEventListener("click", (ev) => {

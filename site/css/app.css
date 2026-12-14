@@ -7,6 +7,22 @@
   --acc:light-dark(#00463c,#7fd6c2);
 }
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Paper: warm light, charcoal header */
+:root[data-theme=paper]{color-scheme:light;--bg:#fbf8f2;--ink:#24211c;--mut:#6b655b;--line:#e4ddd0;--soft:#f3eee4;--card:#fffdf8;
+  --hd:#2b2a27;--lime:#f2e6c8;--hdsel:#2b2a27;--coral:#c8553d;--acc:#7a4b1f;--cur:#4f7cac;--prop:#d0804f}
+/* Slate: cool light, indigo header */
+:root[data-theme=slate]{color-scheme:light;--bg:#f7f8fb;--ink:#1c2233;--mut:#5d6578;--line:#dfe3ec;--soft:#eef1f7;--card:#ffffff;
+  --hd:#2e3a59;--lime:#dfe7ff;--hdsel:#2e3a59;--coral:#6c63ff;--acc:#3b4c86;--cur:#4a74c9;--prop:#d98a54}
+/* High contrast light */
+:root[data-theme=contrast]{color-scheme:light;--bg:#ffffff;--ink:#000000;--mut:#333333;--line:#8a8a8a;--soft:#f2f2f2;--card:#ffffff;
+  --hd:#000000;--lime:#ffe14d;--hdsel:#000000;--coral:#c40000;--acc:#003c9e;--cur:#1f5fbf;--prop:#c2510f}
+/* City of Cambridge colors (navy and red, as on cambridgema.gov) */
+:root[data-theme=cambridge]{color-scheme:light;--bg:#ffffff;--ink:#3e4045;--mut:#62656b;--line:#d9dbe0;--soft:#eff0f2;--card:#ffffff;
+  --hd:#213a7f;--lime:#ffffff;--hdsel:#213a7f;--coral:#d72524;--acc:#213a7f;--cur:#2f5aa8;--prop:#d72524}
+.themebar{position:fixed;left:0;bottom:0;z-index:30;width:var(--ctlw,390px);padding:8px 14px;background:var(--soft);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(0,0,0,.06);display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.ctl{padding-bottom:64px}
+@media (max-width:760px){.themebar{position:static;width:auto;margin:12px -14px 0;box-shadow:none}.ctl{padding-bottom:16px}}
+.themebar select{flex:1;font-size:13px;padding:4px 6px}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -32,7 +48,7 @@ code{overflow-wrap:anywhere;font-size:.9em}
 .seg[hidden]{display:none}
 .seg{display:flex;background:rgba(255,255,255,.1);border-radius:10px;padding:3px;gap:3px}
 .seg button{background:transparent;border:0;color:#fff;min-height:38px;border-radius:8px;padding:6px 12px;font-size:14px}
-.seg button[aria-checked=true]{background:var(--lime);color:#00463c;font-weight:600}
+.seg button[aria-checked=true]{background:var(--lime);color:var(--hdsel,#00463c);font-weight:600}
 .seg .seglab{align-self:center;color:rgba(255,255,255,.75);font-size:12px;padding:0 4px 0 8px;white-space:nowrap}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border-top:1px solid rgba(255,255,255,.25)}
 .fig{padding:12px 14px 4px 0;border-right:1px solid rgba(255,255,255,.15);margin-right:14px}
