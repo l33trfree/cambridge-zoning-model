@@ -302,7 +302,7 @@ const VIEWS = ["overview", "ask", "insights", "address", "archetypes", "map", "p
 function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
 // drag the inputs panel's right edge to resize it (saved per browser)
 function initResizer() {
-  const app = $(".app"), bar = $("#ctlResizer"), KEY = "c1-ctl-width", MIN = 220, DEF = 300;
+  const app = $(".app"), bar = $("#ctlResizer"), KEY = "c1-ctl-w2", MIN = 220, DEF = 390;
   const set = (w) => { w = Math.round(Math.max(MIN, Math.min(w, Math.min(720, innerWidth * 0.6)))); app.style.setProperty("--ctlw", w + "px"); bar.setAttribute("aria-valuenow", w); return w; };
   let w = +localStorage.getItem(KEY) || DEF; set(w);
   const keep = (v) => { w = v; try { localStorage.setItem(KEY, v); } catch (e) {} };
