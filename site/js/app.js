@@ -90,7 +90,7 @@ const SHORT_LABEL = {
   izA: "Case A IZ share", izB: "Case B IZ share", izC: "Case C IZ share", izDisc: "IZ price discount",
   lotThresh: "Min lot for taller option", storiesHi: "Taller option stories", storiesLo: "Base option stories", bsmt: "Bsmt levels",
   smallGsf: "Small bldg: gsf <", smallUnits: "Small bldg: units <", capLo: "Hold base option under IZ trigger", effLo: "Efficiency, base option",
-  bsmtInTest: "Bsmt counts in large-bldg test", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
+  bsmtInTest: "Basement counts as GFA", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
   exStories: "Existing stories (est.)", addHardPrem: "Addition hard-cost premium", addUp: "Can add a floor",
   hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Broker fee %", landPrem: "Land premium over assessed",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
