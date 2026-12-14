@@ -1,6 +1,6 @@
 // Archetype explorer: one representative lot, two setback envelopes side by side,
 // basement + 4 stories (no inclusionary) vs basement + 6 stories (inclusionary).
-import { lowerMin, proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity, reqPoc, residualLand, testLabel } from "./engine.js";
+import { lowerMin, proForma, buildableDims, unitMix, DEFAULT_UNIT_TYPES, clone, linearity, reqPoc, residualLand, testLabel, costStack } from "./engine.js";
 import { fmt, esc, lineChart } from "./charts.js";
 import { breakEvenIZ, COLORS, bindingNote } from "./ask.js";
 
@@ -92,7 +92,13 @@ export function evalLot(lot, s, p, caseKey, force6) {
     o.viable = r.fp > 0 && o.pass;
     o.rlv = residualLand(o.rev, o.gsf, o.units, r.cp, g, g.rentHurdle);
   }
-  return { r, fp: r.fp, opt4, opt6, ropt4, ropt6, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
+  // keep the existing building and add on (parcels only: archetype lots have no building)
+  let optAdd = null;
+  if (r.add && r.add.units > 0) {
+    const st = costStack(0, r.add.gsf, r.add.units, r.cp), prem = r.add.gsf * g.hard * (g.addHardPrem || 0);
+    optAdd = { ...r.add, stories: g.storiesLo, izUnits: 0, fpUsed: r.lo.fp, rlv: null, stack: { ...st, hard: st.hard + prem, total: st.total + prem } };
+  }
+  return { r, fp: r.fp, opt4, opt6, ropt4, ropt6, optAdd, best: opt6 && opt6.poc > opt4.poc ? 6 : 4, allowed6: lot.area >= p.globals.lotThresh };
 }
 
 /** Sweep a setback variable for one lot: floorplate, units and POC of both options. */

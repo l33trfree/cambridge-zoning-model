@@ -77,7 +77,11 @@
   "projSmall": 9,
   "bmLarge": 24,
   "projLarge": 20,
-  "sellMonths": 6
+  "sellMonths": 6,
+  "addOn": 1,
+  "exStories": 2.5,
+  "addHardPrem": 0.15,
+  "addUp": 1
  },
  "zips": {
   "02138": {
@@ -505,6 +509,26 @@
    "label": "Sell-out or lease-up period (months)",
    "unit": "mo",
    "note": "Loans fully outstanding until units close or the rental stabilizes."
+  },
+  "addOn": {
+   "label": "Allow additions to existing buildings",
+   "unit": "bool",
+   "note": "Always on: each parcel with a building can keep it and add on (no land cost) when that beats tearing down. The workbook check turns it off."
+  },
+  "exStories": {
+   "label": "Existing building stories (assumed)",
+   "unit": "n",
+   "note": "GUESS: the assessor data has living area but no footprint or story count; existing footprint = living area / this."
+  },
+  "addHardPrem": {
+   "label": "Addition hard-cost premium",
+   "unit": "pct",
+   "note": "GUESS: building onto an existing structure costs this much more per sf than new construction."
+  },
+  "addUp": {
+   "label": "Additions can add a floor",
+   "unit": "bool",
+   "note": "1 = add one floor on top (never more than one, nor above the no-inclusionary height) as well as building outward; 0 = outward / back-yard additions only, at the existing height."
   }
  },
  "classNotes": {

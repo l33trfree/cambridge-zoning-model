@@ -35,6 +35,7 @@ const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
     ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["capLo", [0, 1, 1]], ["effLo", [0.6, 1, 0.01]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
+  ["Additions to existing buildings", [["exStories", [1, 4, 0.5]], ["addHardPrem", [0, 0.6, 0.05]], ["addUp", [0, 1, 1]]]],
   ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
 ];
 
@@ -92,6 +93,8 @@ const SHORT_NOTES = {
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "1 = count basement in the 10,000 sf test.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
+  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).",
+  addUp: "1 = out plus at most one more floor; 0 = outward only.",
   rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market.",
 };
 const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], ["izRentDisc", [0, 0.9, 0.01]], ["vacancy", [0, 0.15, 0.005]],
@@ -298,6 +301,8 @@ function renderOverview() {
     ["Net saleable sf", "viable parcels", s.nsfCur, s.nsfProp, fmt.sf],
     ["Zoning capacity", "gross sf if every included parcel built", s.capCur, s.capProp, fmt.sf],
     ["Viable parcels building 6 stories", "", s.sixCur, s.sixProp, fmt.int],
+    ["Viable only as an addition", "keep the building, add on; no teardown pencils", s.addCur, s.addProp, fmt.int],
+    ["Units from additions", "new units only", s.unitsAddCur, s.unitsAddProp, fmt.int],
     ["Unbuildable parcels", "buildable width or depth under the minimum", s.unbuildableCur, s.unbuildableProp, fmt.int],
   ];
   $("#cmpBars").innerHTML = `<div class="legend"><span><i style="background:var(--cur)"></i>Current zoning · IZ ${fmt.pct(caseIZ(BK()))}</span><span><i style="background:var(--prop)"></i>Proposed zoning · Case ${caseKey} · IZ ${fmt.pct(caseIZ(caseKey))}</span></div>` +
@@ -342,7 +347,7 @@ function renderOverview() {
 // ------------------------------------------------------------------ parcel detail
 function parcelDetail(i) {
   const z = p.zips[P.zip[i]];
-  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], land: P.av[i] * (1 + p.globals.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
+  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], liv: P.liv[i], land: P.av[i] * (1 + p.globals.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
   const rc = E.proForma(lot, p.scenarios.current, p.globals), rp = E.proForma(lot, p.scenarios.proposed, p.globals);
   const st = cmp.status[caseKey][i];
   const row = (l, f) => `<tr><td>${l}</td><td>${f(rc)}</td><td>${f(rp)}</td></tr>`;
@@ -353,7 +358,8 @@ function parcelDetail(i) {
     ${row("Floorplate", (r) => fmt.int(r.fp) + " sf")}
     ${row(`${p.globals.storiesLo} stories: units · profit on cost`, (r) => r.fp ? `${r.lo.units} · ${fmt.pct(r.lo.poc, 1)}` : "unbuildable")}
     ${row(`${p.globals.storiesHi} stories (IZ ${fmt.pct(caseIZ(BK()))} now / ${fmt.pct(caseIZ(caseKey))} proposed): units · POC`, (r) => r.hi.gsf ? `${r.hi.units} · ${fmt.pct(c(r).poc6, 1)}` : (r.fp ? `lot under ${fmt.int(p.globals.lotThresh)} sf` : "–"))}
-    ${row("Builds", (r) => r.fp ? `${c(r).stories} stories + bsmt` : "–")}
+    ${row("Addition (keep building): units · POC", (r) => r.add && r.add.units ? `${r.add.units} · ${fmt.pct(r.add.poc, 1)}` : "–")}
+    ${row("Builds", (r) => !r.fp ? "–" : c(r).add ? "addition to existing" : `${c(r).stories} stories + bsmt`)}
     ${row("Gross sf", (r) => fmt.int(c(r).gsf))}
     ${row("Profit", (r) => fmt.usd(c(r).profit))}
     ${row(`Rental ${p.globals.storiesLo} st: units · POC · yield`, (r) => r.fp ? `${r.rlo.units} · ${fmt.pct(r.rlo.poc, 1)} · ${fmt.pct(r.rlo.yoc, 2)}` : "–")}
@@ -536,7 +542,7 @@ function renderAddress() {
 
 function addressReport(i) {
   const g = p.globals, z = p.zips[P.zip[i]];
-  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], land: P.av[i] * (1 + g.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
+  const lot = { w: P.w[i], d: P.d[i], area: P.area[i], liv: P.liv[i], land: P.av[i] * (1 + g.landPrem), pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0 };
   const included = cmp.status[caseKey][i] !== E.STATUS.EXCLUDED;
   const flag = P.flags[P.flag[i]];
   const iz = caseIZ(caseKey);
@@ -548,20 +554,22 @@ function addressReport(i) {
       { k: `Condo · ${g.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}`, o: e.opt6, h: 6, t: "condo" },
       { k: `Rental · ${g.storiesLo} st + bsmt`, o: e.fp ? e.ropt4 : null, h: 4, t: "rental" },
       { k: `Rental · ${g.storiesHi} st + bsmt · IZ ${fmt.pct(iz)}`, o: e.ropt6, h: 6, t: "rental" },
-    ].filter((x) => x.o && x.o.gsf > 0);
+      { k: "Condo · addition, keep building", o: e.optAdd, h: g.storiesLo, t: "condo", add: true },
+    ].filter((x) => x.o && x.o.gsf > 0 && x.o.units > 0);
     const ten = TEN();
     const pool = opts.filter((x) => ten === "best" || x.t === ten);
-    const best = pool.filter((x) => x.o.viable).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.sort((a, b) => b.o.poc - a.o.poc)[0] || null;
+    // a teardown that pencils comes first; an addition only where no teardown does (as in the engine)
+    const best = pool.filter((x) => x.o.viable && !x.add).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => x.o.viable).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => !x.add).sort((a, b) => b.o.poc - a.o.poc)[0] || pool[0] || null;
     return { name, s, e, opts, best };
   });
-  const cpUnits = (o) => E.costStack(lot.land, o.gsf, o.units, sc[0].e.r.cp);
+  const cpUnits = (o) => o.stack || E.costStack(lot.land, o.gsf, o.units, sc[0].e.r.cp);
   const verdictCard = (x) => {
     const b = x.best;
     if (!x.e.fp) { const d = E.buildableDims(lot.w, lot.d, x.s); return `<div class="n"><div class="t">${x.name}</div><div class="b">Unbuildable</div><div class="small">Buildable ${d.bw < x.s.minDim ? `width ${d.bw.toFixed(1)} ft` : `depth ${d.bd.toFixed(1)} ft`} is under the ${x.s.minDim} ft minimum.</div></div>`; }
     if (!b) return `<div class="n"><div class="t">${x.name}</div><div class="b">No option</div></div>`;
     return `<div class="${b.o.viable ? "y" : "n"}"><div class="t">${x.name} · best option</div><div class="b">${b.o.viable ? "Pencils" : "Doesn't pencil"}: ${esc(b.k)}</div>
       <div class="small">${b.o.units} units · ${fmt.int(b.o.gsf)} gsf · profit ${fmt.usd(b.o.profit)} (${fmt.pct(b.o.poc, 1)} on cost) · needs ${fmt.usd(Math.max(g.minProfit, g.minProfitPct * b.o.cost))}</div>
-      <div class="small">Land that would just pencil: <b>${fmt.usd(b.o.rlv)}</b> vs assessed ${fmt.usd(lot.land)}</div></div>`;
+      <div class="small">${b.add ? `Keeps the existing ${fmt.int(P.liv[i])} sf building and adds ${fmt.int(b.o.gsf)} gsf; no land cost.` : `Land that would just pencil: <b>${fmt.usd(b.o.rlv)}</b> vs assessed ${fmt.usd(lot.land)}`}</div></div>`;
   };
   const col = (x, ci) => {
     const b = x.best;
@@ -573,7 +581,7 @@ function addressReport(i) {
       ${r("Units", (o, m) => `${o.units}${m.h === 6 && o.izUnits ? ` (${o.izUnits} IZ)` : ""}`, "hd")}
       ${r("Gross sf", (o) => fmt.int(o.gsf))}
       ${r("Revenue / net value", (o) => fmt.usd(o.rev))}
-      ${r("Land", () => fmt.usd(lot.land))}
+      ${r("Land", (o) => (o.stack ? "already owned" : fmt.usd(lot.land)))}
       ${r("Hard + soft", (o) => fmt.usd(cpUnits(o).hard + cpUnits(o).soft))}
       ${r("Interest, fees, equity", (o) => fmt.usd(cpUnits(o).interest + cpUnits(o).fees + cpUnits(o).equity))}
       ${r("Total cost", (o) => fmt.usd(o.cost), "hd")}
@@ -581,7 +589,7 @@ function addressReport(i) {
       ${r("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
       ${r("Months", (o) => { const m = cpUnits(o).months; return m ? Math.round(m.total) : "–"; })}
       ${r("Verdict", (o) => (o.viable ? '<span class="verdict y">✓ pencils</span>' : '<span class="verdict n">✗ no</span>'))}
-      ${r("Residual land value", (o) => fmt.usd(o.rlv))}
+      ${r("Residual land value", (o) => (o.rlv == null ? "–" : fmt.usd(o.rlv)))}
     </table></div>` : "";
     const capNote = x.e.opt4 && x.e.opt4.capped ? `<p class="small muted">The ${g.storiesLo}-story option is held under the inclusionary trigger: footprint ${fmt.int(x.e.opt4.fpUsed)} of ${fmt.int(x.e.fp)} sf allowed.</p>` : "";
     const no6 = x.e.fp && !x.e.opt6 ? `<p class="small muted">${g.storiesHi} stories needs a ${fmt.int(g.lotThresh)} sf lot; this one is ${fmt.int(lot.area)} sf.</p>` : "";
@@ -692,8 +700,8 @@ const PCOLS = [
   ["wd", "W × D ft", (i) => `${Math.round(P.w[i])} × ${Math.round(P.d[i])}`, (i) => P.w[i]],
   ["av", "Assessed", (i) => fmt.usd(P.av[i]), (i) => P.av[i]],
   ["st", "Status", (i) => { const s = cmp.status[caseKey][i]; return `<span class="st" style="--c:${STATUS_COLORS[s]}">${E.STATUS_LABEL[s]}</span>`; }, (i) => cmp.status[caseKey][i]],
-  ["cu", "Now: st · units · POC", (i) => { const c = cmp.cur.cases[BK()]; return cmp.cur.fp[i] ? `${c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.cur.cases[BK()].poc[i]],
-  ["pu", "Proposed: st · units · POC", (i) => { const c = cmp.prop.cases[caseKey]; return cmp.prop.fp[i] ? `${c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.prop.cases[caseKey].poc[i]],
+  ["cu", "Now: st · units · POC", (i) => { const c = cmp.cur.cases[BK()]; return cmp.cur.fp[i] ? `${c.add[i] ? "add" : c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.cur.cases[BK()].poc[i]],
+  ["pu", "Proposed: st · units · POC", (i) => { const c = cmp.prop.cases[caseKey]; return cmp.prop.fp[i] ? `${c.add[i] ? "add" : c.stories[i]} · ${c.units[i]} · ${fmt.pct(c.poc[i])}` : "unbuildable"; }, (i) => cmp.prop.cases[caseKey].poc[i]],
 ];
 function filteredParcels() {
   const q = $("#pSearch").value.trim().toLowerCase(), sv = $("#pStatus").value, zv = $("#pZip").value;

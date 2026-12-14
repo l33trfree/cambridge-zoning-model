@@ -175,6 +175,33 @@ export function rentalOption(b, lot, g, iz, cp) {
 }
 
 /**
+ * Keep the existing building and add on to it (lot.liv = existing living area, treated as above-grade gross sf).
+ * The existing footprint is estimated as liv / g.exStories. The addition fills the no-inclusionary envelope
+ * (the setback footprint, above grade only) outward, and, if g.addUp, one more floor on top: never more than
+ * one floor above the existing height, nor above the lower option's stories. The land is already owned, so land cost is zero; hard cost carries g.addHardPrem.
+ * With capLo, the addition stays under the inclusionary trigger (under smallUnits new units and smallGsf).
+ * proForma uses it only on parcels where no teardown option is viable.
+ */
+export function additionOption(lot, s, g, fpLo, cp) {
+  const liv = lot.liv || 0;
+  if (!g.addOn || !(liv > 0) || !(fpLo > 0)) return null;
+  const exSt = Math.max(1, g.exStories || 2.5), exFp = liv / exSt;
+  // height after the addition: the existing height, plus at most one floor (if g.addUp), never above storiesLo
+  const h = Math.min(g.storiesLo, exSt + (g.addUp ? 1 : 0));
+  const out = Math.max(0, fpLo - exFp) * Math.min(exSt, g.storiesLo);
+  let gsf = Math.max(0, fpLo * h - liv);
+  const eff = g.effSmall;
+  if (g.capLo) gsf = Math.min(gsf, g.smallGsf - 1, (g.smallUnits * g.unitNsf) / eff - 1e-6);
+  const units = INT(gsf * eff / g.unitNsf);
+  if (units < 1) return { gsf, units: 0, eff, nsf: 0, rev: 0, cost: 0, profit: 0, poc: -1, viable: 0, exFp, out };
+  const nsf = gsf * eff;
+  const rev = nsf * lot.pa * (1 - g.saleCost);
+  const cost = gsf * (cp.at(units).kB + g.hard * (g.addHardPrem || 0));
+  const poc = (rev - cost) / cost;
+  return { gsf, units, eff, nsf, rev, cost, profit: rev - cost, poc, viable: poc >= reqPoc(cost, g) ? 1 : 0, exFp, out };
+}
+
+/**
  * Full pro forma for one lot under one scenario. The condo part mirrors columns V..CM of the
  * workbook exactly; the rental part is an added income-approach pro forma.
  * lot = {w, d, area, land, pa, pb, rent}. g.tenure picks which result "cases" reports.
@@ -206,6 +233,8 @@ export function proForma(lot, s, g, opts = {}) {
   const r4 = rentalOption(rb4, lot, g, 0, cp);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
 
+  const add = additionOption(lot, s, g, fp, cp); // full setback envelope; the new floor area itself is held under the trigger
+
   const iz = { A: g.izA, B: g.izB, C: g.izC };
   const condo = {}, rental = {}, best = {};
   for (const k of CASES) {
@@ -225,7 +254,13 @@ export function proForma(lot, s, g, opts = {}) {
       profit: tall ? rev6 - cost6 : rev4 - cost4,
       cost: tall ? cost6 : cost4,
       rev: tall ? rev6 : rev4,
+      add: 0,
     };
+    // where no teardown pencils, keep the building and add on to it (extra potential, never replacing a teardown)
+    if (add && add.viable && !condo[k].viable) {
+      condo[k] = { ...condo[k], tall: false, stories: g.storiesLo, units: add.units, gsf: add.gsf, nsf: add.nsf, poc: add.poc,
+        viable: 1, izShare: 0, profit: add.profit, cost: add.cost, rev: add.rev, add: 1 };
+    }
     const r6 = rentalOption(rb6, lot, g, iz[k], cp);
     const rtall = r6.poc > r4.poc;
     const rr = rtall ? r6 : r4, rbb = rtall ? rb6 : rb4;
@@ -246,15 +281,15 @@ export function proForma(lot, s, g, opts = {}) {
     fp, ok6, cp,
     lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
     hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
-    rlo: { ...rb4, ...r4 }, rhi: { ...rb6 },
+    rlo: { ...rb4, ...r4 }, rhi: { ...rb6 }, add,
     cases: t, condo, rental, best,
   };
 }
 
-function lotOf(P, i, p) {
+export function lotOf(P, i, p) {
   const z = p.zips[P.zip[i]];
   return {
-    w: P.w[i], d: P.d[i], area: P.area[i],
+    w: P.w[i], d: P.d[i], area: P.area[i], liv: P.liv[i],
     land: P.av[i] * (1 + p.globals.landPrem),
     pa: z ? z.above : 0, pb: z ? z.below : 0, rent: z ? z.rent : 0,
   };
@@ -278,6 +313,7 @@ export function evalScenario(P, p, s) {
     out[k] = {
       viable: new Uint8Array(n), units: new Int32Array(n), gsf: new Float64Array(n),
       nsf: new Float64Array(n), stories: new Int8Array(n), poc: new Float64Array(n), rental: new Uint8Array(n),
+      add: new Uint8Array(n),
     };
   }
   const byT = {};
@@ -292,7 +328,7 @@ export function evalScenario(P, p, s) {
     for (const k of CASES) {
       const c = r.cases[k], o = out[k];
       o.viable[i] = c.viable; o.units[i] = c.units; o.gsf[i] = c.gsf; o.nsf[i] = c.nsf;
-      o.stories[i] = c.stories; o.poc[i] = c.poc; o.rental[i] = c.tenure === "rental" ? 1 : 0;
+      o.stories[i] = c.stories; o.poc[i] = c.poc; o.rental[i] = c.tenure === "rental" ? 1 : 0; o.add[i] = c.add ? 1 : 0;
       for (const t of TENURES) {
         const ct = r[t][k], bt = byT[t][k];
         bt.viable[i] = ct.viable; bt.units[i] = ct.units; bt.gsf[i] = ct.gsf; bt.rental[i] = ct.tenure === "rental" ? 1 : 0;
@@ -330,7 +366,7 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       unitsLost: 0, unitsLostPropEnvelope: 0, unitsGained: 0, unitsCur: 0, unitsProp: 0,
       gsfCur: 0, gsfProp: 0, gsfLost: 0, nsfCur: 0, nsfProp: 0, capCur: 0, capProp: 0,
       unitsCapCur: 0, unitsCapProp: 0,
-      sixCur: 0, sixProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0, rentalCur: 0, rentalProp: 0,
+      sixCur: 0, sixProp: 0, addCur: 0, addProp: 0, unitsAddCur: 0, unitsAddProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0, rentalCur: 0, rentalProp: 0,
     };
     for (let i = 0; i < P.n; i++) {
       if (!inc[i]) { st[i] = STATUS.EXCLUDED; s.excluded++; continue; }
@@ -344,11 +380,11 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       if (vB && cb.rental[i]) s.rentalProp++;
       if (vA) {
         s.viableCur++; s.unitsCur += ca.units[i]; s.gsfCur += ca.gsf[i]; s.nsfCur += ca.nsf[i];
-        if (ca.stories[i] === hi) s.sixCur++;
+        if (ca.add[i]) { s.addCur++; s.unitsAddCur += ca.units[i]; } else if (ca.stories[i] === hi) s.sixCur++;
       }
       if (vB) {
         s.viableProp++; s.unitsProp += cb.units[i]; s.gsfProp += cb.gsf[i]; s.nsfProp += cb.nsf[i];
-        if (cb.stories[i] === hi) s.sixProp++;
+        if (cb.add[i]) { s.addProp++; s.unitsAddProp += cb.units[i]; } else if (cb.stories[i] === hi) s.sixProp++;
       }
       if (vA && vB) st[i] = STATUS.BOTH;
       else if (vA) {
@@ -410,7 +446,7 @@ export function aggregate(P, p, s, inc) {
   const E = evalScenario(P, p, s);
   const hi = p.globals.storiesHi;
   const out = { unbuildable: 0 };
-  for (const k of CASES) out[k] = { viable: 0, units: 0, gsf: 0, nsf: 0, six: 0, capGsf: 0, capUnits: 0 };
+  for (const k of CASES) out[k] = { viable: 0, units: 0, gsf: 0, nsf: 0, six: 0, add: 0, addUnits: 0, capGsf: 0, capUnits: 0 };
   for (let i = 0; i < P.n; i++) {
     if (!inc[i]) continue;
     if (E.fp[i] <= 0) out.unbuildable++;
@@ -419,7 +455,7 @@ export function aggregate(P, p, s, inc) {
       o.capGsf += c.gsf[i]; o.capUnits += c.units[i];
       if (c.viable[i]) {
         o.viable++; o.units += c.units[i]; o.gsf += c.gsf[i]; o.nsf += c.nsf[i];
-        if (c.stories[i] === hi) o.six++;
+        if (c.add[i]) { o.add++; o.addUnits += c.units[i]; } else if (c.stories[i] === hi) o.six++;
       }
     }
   }

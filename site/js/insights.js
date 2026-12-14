@@ -1,7 +1,7 @@
 // Key findings about the CDD proposal, computed live from the model with the current inputs.
 import {
   CASES, clone, compare, aggregate, includedMask, breakdown, lotBand, LOT_BANDS, buildableDims, quantile,
-  VARIABLES, goalSeek, proForma, underTriggerFp, STATUS,
+  VARIABLES, goalSeek, proForma, underTriggerFp, STATUS, lotOf, costParams,
 } from "./engine.js";
 import { fmt, esc } from "./charts.js";
 import { breakEvenIZ } from "./ask.js";
@@ -121,6 +121,25 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
   });
   out.height = { on: g.storiesLo, h4: pick(h4), h3: pick(h3) };
 
+  // 4c. additions to existing buildings: what they add, and how the proposal changes them
+  onStep("Measuring additions to existing buildings…");
+  await yieldNow();
+  const off = compare(P, { ...p, globals: { ...g, addOn: 0 } }).cases[k];
+  const cp = costParams(g);
+  const addStats = (sc, kk) => {
+    let better = 0, tear = 0; const sizes = [];
+    for (let i = 0; i < P.n; i++) {
+      if (!inc[i] || !(P.liv[i] > 0)) continue;
+      const r = proForma(lotOf(P, i, p), sc, g, { cp }), c = r.condo[kk];
+      if (c.add) sizes.push(c.units);
+      else if (c.viable) { tear++; if (r.add && r.add.viable && r.add.profit > c.profit) better++; }
+    }
+    return { better, tear, medUnits: sizes.length ? quantile(sizes, 0.5) : 0 };
+  };
+  const sCur = addStats(cur, bk || k); await yieldNow();
+  const sProp = addStats(prop, k);
+  out.adds = { off, on: c, sCur, sProp };
+
   // 5. the 4-story building held under the trigger
   const fpC = proForma(lot5k, cur, g), fpP = proForma(lot5k, prop, g);
   out.cap = {
@@ -229,6 +248,22 @@ export function renderInsights(I, p) {
        <p class="small">Effect of the CDD proposal on units: <b>${fmt.signed(effA)}</b> with a 4-story no-inclusionary limit, <b>${fmt.signed(effB)}</b> with 3 stories. ${H.on === 3 ? "The header figures and every other card use 3 stories now." : "Switch the header toggle to 3 stories to see every other figure at that height."}</p>`);
   }
 
+  // additions to existing buildings
+  if (I.adds && g.addOn) {
+    const { off, on, sCur, sProp } = I.adds;
+    const chg = (x, y) => `${fmt.int(x)} → ${fmt.int(y)}`;
+    card("Adding on instead of tearing down", `Keeping the building and adding on makes ${fmt.int(on.addProp)} more sites viable under the proposal`,
+      `<p>Where no teardown pencils, an owner can keep the existing building and add to it, with no land to buy. The model assumes existing buildings are ${g.exStories} stories (footprint = living area ÷ ${g.exStories}), adds floor area ${g.addUp ? `outward and at most one floor up (to ${Math.min(g.storiesLo, g.exStories + 1)} stories)` : "outward only, at the existing height"} within the setbacks, keeps it under the inclusionary trigger, and adds ${fmt.pct(g.addHardPrem)} to hard cost.</p>
+       <div class="scroll"><table class="mini"><tr><th></th><th>Current zoning</th><th>Proposal</th></tr>
+       <tr><td style="text-align:left">Viable parcels, teardowns only</td><td>${fmt.int(off.viableCur)}</td><td>${fmt.int(off.viableProp)}</td></tr>
+       <tr><td style="text-align:left">… plus additions</td><td>${chg(off.viableCur, on.viableCur)}</td><td>${chg(off.viableProp, on.viableProp)}</td></tr>
+       <tr><td style="text-align:left">Units, teardowns only → plus additions</td><td>${chg(off.unitsCur, on.unitsCur)}</td><td>${chg(off.unitsProp, on.unitsProp)}</td></tr>
+       <tr><td style="text-align:left">Sites built as additions · new units</td><td>${fmt.int(on.addCur)} · ${fmt.int(on.unitsAddCur)}</td><td>${fmt.int(on.addProp)} · ${fmt.int(on.unitsAddProp)}</td></tr>
+       <tr><td style="text-align:left">Typical addition</td><td>${fmt.int(sCur.medUnits)} units</td><td>${fmt.int(sProp.medUnits)} units</td></tr></table></div>
+       <p>${on.unitsAddProp < on.unitsAddCur ? `The proposal shrinks this route too: the setback and coverage changes leave less room to add on, so additions yield ${fmt.int(on.unitsAddCur - on.unitsAddProp)} fewer new units than under current zoning${on.addProp > on.addCur ? `, even though more sites (${fmt.int(on.addProp - on.addCur)}) fall back to an addition once their teardown stops penciling` : ""}.` : `Under the proposal additions yield ${fmt.int(on.unitsAddProp - on.unitsAddCur)} more new units, mostly on sites whose teardown stops penciling.`} With additions, the proposal's effect on units is <b>${fmt.signed(on.unitsProp - on.unitsCur)}</b>, against ${fmt.signed(off.unitsProp - off.unitsCur)} with teardowns only.</p>
+       <p class="small">Additions are counted only where no teardown pencils, so they add to the total and never replace a teardown. Yet on <b>${fmt.int(sProp.better)}</b> of the ${fmt.int(sProp.tear)} viable teardown sites with an existing building under the proposal (${fmt.int(sCur.better)} of ${fmt.int(sCur.tear)} today), an addition would earn the owner more, with fewer units. Addition units are new units; teardown units are all units in the new building, before subtracting what is torn down. Additions are modeled for condos only.</p>`);
+  }
+
   // inclusionary
   const iz = I.iz;
   const L5 = I.lot5k;
@@ -251,6 +286,7 @@ export function renderInsights(I, p) {
   card("Caveats", "What this model does not capture",
     `<ul class="small"><li>Lots are approximated as rectangles from the assessor's area and an estimated width and depth; irregular lots are flagged.</li>
      <li>Land cost is the FY2027 assessed value; real acquisition prices can differ widely.</li>
+     <li>Additions assume the existing building sits inside the setbacks and can take one more floor; the assessor data has no footprint, height or position on the lot.</li>
      <li>Rents, cap rates, financing terms and the soft-cost breakdown are site assumptions, editable in the sidebar.</li>
      <li>Other zoning limits (FAR, height in feet, parking, open space details, historic districts) are not modeled.</li></ul>`);
 

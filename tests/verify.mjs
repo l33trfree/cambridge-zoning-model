@@ -21,6 +21,7 @@ const p = clone(D);
 p.globals.costMode = "flat"; // the workbook's flat $/sf soft cost, no financing line
 p.globals.profitTest = "poc"; // and its profit-on-cost hurdle
 p.globals.capLo = 0; // lower option uses the full envelope
+p.globals.addOn = 0; // the workbook only tears down
 p.globals.baseCase = null; // workbook compares each case to itself
 for (const z in X.workbookZips) Object.assign(p.zips[z], X.workbookZips[z]); // the workbook's sale prices
 const cmp = compare(P, p);

@@ -24,6 +24,8 @@ square feet respond.
   break-even inclusionary share. A setback sweep shows the floor area falling in a straight line
   while units drop in steps, and marks the points where a unit is lost or the hurdle is crossed.
   The "hold unit count" mix mode shows a building with the same unit count shifting to smaller units.
+- **Additions**: parcels whose teardown doesn't pencil can keep the existing building and add on (no land cost,
+  hard-cost premium, under the inclusionary trigger). Inputs in the sidebar; an Insights card shows the effect.
 - **Map**: every parcel coloured by status (viable both / lost / gained / not viable); tap for its pro forma.
 - **Parcels**: searchable, sortable table of all parcels; copy the filtered rows as CSV.
 - **Ask the model** (right): plain-English sensitivity questions answered by running the engine.
