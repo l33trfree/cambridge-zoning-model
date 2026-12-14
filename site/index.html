@@ -34,14 +34,14 @@
         <button id="resetAll" type="button">Reset all</button>
       </div>
     </div>
-    <p class="muted small">Every input from the workbook's Inputs sheet. ↺ resets one value to its default.</p>
     <div class="presets" id="presets"></div>
     <div id="groups"></div>
   </aside>
+  <div class="resizer" id="ctlResizer" role="separator" aria-orientation="vertical" aria-label="Resize inputs panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a><a href="#feedback">Feedback</a>
+      <a href="#overview">Overview</a><a href="#ask">Ask the model</a><a href="#insights">Insights</a><a href="#address">Address lookup</a><a href="#archetypes">Lot archetypes</a><a href="#map">Map</a><a href="#parcels">Parcels</a><a href="#method">Method</a><a href="#feedback">Feedback</a>
     </nav>
 
     <section id="v-overview" class="view">
@@ -61,6 +61,17 @@
       </div>
       <h3>By property class (included classes)</h3>
       <div class="scroll"><table class="data" id="byClass"></table></div>
+    </section>
+
+    <section id="v-ask" class="view" hidden>
+      <h2 class="vh">Ask the model</h2>
+      <p class="muted small">Ask about sensitivities, thresholds or why a result comes out the way it does. Answers are computed from the model as currently set.</p>
+      <form id="askForm" class="askform">
+        <textarea id="askInput" rows="2" placeholder="e.g. Is the loss linear as side setbacks go from 10 to 25 ft?" aria-label="Question"></textarea>
+        <button type="submit">Ask</button>
+      </form>
+      <div class="chips sugg" id="askPresets"></div>
+      <div id="answers"></div>
     </section>
 
     <section id="v-archetypes" class="view" hidden>
@@ -196,16 +207,6 @@
     </section>
   </main>
 
-  <aside class="ask" id="ask" aria-label="Ask the model">
-    <h2>Ask the model</h2>
-    <form id="askForm" class="askform">
-      <textarea id="askInput" rows="3" placeholder="e.g. Is the loss linear as side setbacks go from 10 to 25 ft?" aria-label="Question"></textarea>
-      <button type="submit">Ask</button>
-    </form>
-    <div id="answers"></div>
-    <h4 class="small muted" style="font-weight:600">Try a question</h4>
-    <div class="chips sugg" id="askPresets"></div>
-  </aside>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>

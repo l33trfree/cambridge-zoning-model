@@ -50,19 +50,17 @@ function ctrl(path, label, unit, rng, note) {
   const [mn, mx, st] = rng;
   const nStep = isPct(unit) ? st * 100 : st;
   return `<div class="ctrl" data-path="${esc(path)}" data-unit="${unit}">
-    <div class="lab"><span>${esc(label)}</span><span class="def">default ${esc(fmtUnit(d, unit))}</span></div>
+    <div class="lab"><span>${esc(label)}${note ? ` <i class="info" tabindex="0" title="${esc(note)}" aria-label="${esc(note)}">i</i>` : ""}</span><span class="def">was ${esc(fmtUnit(d, unit))}</span></div>
     <div class="row"><input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${esc(label)}">
       <input type="number" step="${nStep}" value="${disp(v, unit)}" aria-label="${esc(label)} value${isPct(unit) ? " in percent" : ""}">
-      <button class="rs" type="button" title="Reset to ${esc(fmtUnit(d, unit))}" aria-label="Reset ${esc(label)}">↺</button></div>
-    ${note ? `<p class="note">${esc(note)}</p>` : ""}${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
+      <button class="rs" type="button" title="Reset to ${esc(fmtUnit(d, unit))}" aria-label="Reset ${esc(label)}">↺</button></div>${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
 }
 function ctrlSelect(path, label, options, note) {
   const v = getPath(p, path);
   return `<div class="ctrl" data-path="${esc(path)}" data-unit="choice" data-kind="select">
-    <div class="lab"><span>${esc(label)}</span></div>
+    <div class="lab"><span>${esc(label)}${note ? ` <i class="info" tabindex="0" title="${esc(note)}" aria-label="${esc(note)}">i</i>` : ""}</span></div>
     <div class="row sel"><select aria-label="${esc(label)}">${options.map(([val, l]) => `<option value="${val}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div>
-    ${note ? `<p class="note">${esc(note)}</p>` : ""}${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
+      <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div>${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
 }
 // Outputs shown beside an input, recomputed on every change
 const DERIVED = {};
@@ -86,6 +84,25 @@ function updateDerived() {
   for (const el of $$("[data-drv]")) el.innerHTML = DERIVED[el.dataset.drv]();
 }
 
+const SHORT_LABEL = {
+  frontMin: "Front min", rearMin: "Rear min", frSum: "Front + rear ≥", sideMin: "Side min (each)", sideSum: "Sides total ≥",
+  cov: "Max coverage", minDim: "Min buildable width / depth", izBsmt: "Bsmt counts toward IZ trigger",
+  izA: "Case A IZ share", izB: "Case B IZ share", izC: "Case C IZ share", izDisc: "IZ price discount",
+  lotThresh: "Min lot for taller option", storiesHi: "Taller option stories", storiesLo: "Base option stories", bsmt: "Bsmt levels",
+  smallGsf: "Small bldg: gsf <", smallUnits: "Small bldg: units <", capLo: "Hold base option under IZ trigger", effLo: "Efficiency, base option",
+  bsmtInTest: "Bsmt in size test", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
+  exStories: "Existing stories (est.)", addHardPrem: "Addition hard-cost premium", addUp: "Can add a floor",
+  hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Sales cost", landPrem: "Land premium over assessed",
+  minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
+  sDesign: "Design & pre-con / gsf", sCons: "Permits, insur., taxes / gsf", sClose: "Appraisal, title, closing / gsf", sCont: "Contingency / gsf",
+  prime: "Prime rate", debtSpread: "Spread over prime", debtFee: "Debt fee", ltc: "Constr. loan-to-cost", landLtv: "Land loan-to-value",
+  equityRate: "Cost of equity / yr", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)",
+  bmSmall: "Build mo, small", projSmall: "Small: ≤ units", bmLarge: "Build mo, large", projLarge: "Large: ≥ units", sellMonths: "Sell-out / lease-up (mo)",
+  rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount", izRentDisc: "IZ rent discount", vacancy: "Vacancy & credit loss",
+  opexUnit: "Opex / unit / yr", reserveUnit: "Reserves / unit / yr", capRate: "Cap rate", rentSaleCost: "Sale cost on value",
+  yocSpread: "Yield-on-cost spread over cap",
+};
+const L = (k) => SHORT_LABEL[k] || D.meta[k].label;
 const SHORT_NOTES = {
   frSum: "0 = no sum-to rule. CDD proposes 25 ft.", sideSum: "CDD proposes 15 ft (min 5 each).",
   cov: "1 − at-grade permeable share (guess).", minDim: "Below this the lot is unbuildable (guess).",
@@ -108,32 +125,30 @@ const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], 
 function buildControls() {
   const groups = [];
   const scen = (which, title, open) => `<details class="grp" ${open ? "open" : ""} data-g="${which}"><summary>${title}<span class="chg"></span></summary>
-    ${SC.map(([k, r]) => ctrl(`scenarios|${which}|${k}`, D.meta[k].label, D.meta[k].unit, r, which === "proposed" ? SHORT_NOTES[k] : "")).join("")}</details>`;
+    ${SC.map(([k, r]) => ctrl(`scenarios|${which}|${k}`, L(k), D.meta[k].unit, r, which === "proposed" ? SHORT_NOTES[k] : "")).join("")}</details>`;
   groups.push(scen("proposed", "Proposed zoning (CDD 6/25/26)", true));
   groups.push(scen("current", "Current zoning (baseline)", false));
   for (const [title, items] of GG) {
-    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${title.startsWith("Incl") ? `<label class="chk"><input type="checkbox" id="showCases" ${ui.showCases ? "checked" : ""}> Compare inclusionary cases (show the Case A / B / C switch at the top)</label>` : ""}${items.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
+    groups.push(`<details class="grp" ${title.startsWith("Incl") ? "open" : ""}><summary>${title}<span class="chg"></span></summary>${title.startsWith("Incl") ? `<label class="chk"><input type="checkbox" id="showCases" ${ui.showCases ? "checked" : ""}> Show Case A / B / C switch</label>` : ""}${items.map(([k, r]) => ctrl(`globals|${k}`, L(k), D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   }
   groups.push(`<details class="grp" data-g="soft"><summary>Soft costs and financing<span class="chg"></span></summary>
-    <p class="note muted small">Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf. Switch the method to compare.</p>
-    ${ctrlSelect("globals|costMode", "Soft cost method", [["itemized", "Itemized soft cost + financing"], ["flat", "Flat $/gsf (workbook)"]])}
-    ${ctrl("globals|soft", D.meta.soft.label, "usd", [50, 300, 5], "Used only in flat mode.")}
-    ${SOFT.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, "Per gross sf.")).join("")}
-    ${FIN.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r)).join("")}
-    ${ctrlSelect("globals|eqInCost", "Equity return", [[1, "Count the equity return as a cost"], [0, "Debt costs only"]])}</details>`);
+    ${ctrlSelect("globals|costMode", "Soft cost method", [["itemized", "Itemized + financing"], ["flat", "Flat $/gsf (workbook)"]], `Itemized soft cost and financing are added on this site; the workbook used a flat $${fmt.int(D.globals.soft)}/gsf.`)}
+    ${ctrl("globals|soft", L("soft"), "usd", [50, 300, 5], "Used only in flat mode.")}
+    ${SOFT.map(([k, r]) => ctrl(`globals|${k}`, L(k), D.meta[k].unit, r)).join("")}
+    ${FIN.map(([k, r]) => ctrl(`globals|${k}`, L(k), D.meta[k].unit, r)).join("")}
+    ${ctrlSelect("globals|eqInCost", "Equity return", [[1, "Counted as a cost"], [0, "Debt costs only"]])}</details>`);
   for (const z of Object.keys(D.zips)) DERIVED[`zips|${z}|rent`] = rentDerived(z);
   groups.push(`<details class="grp" data-g="rental"><summary>Rental (vs condos for sale)<span class="chg"></span></summary>
-    <p class="note muted small">Placeholder assumptions added on this site, not from the workbook: replace them with local data. Switch the header to Rental or Best of either to use them.</p>
-    ${ctrlSelect("globals|rentTest", "Rental viability test", [[0, "Same test as condos, at stabilized value"], [1, "Yield on cost ≥ cap rate + spread"]])}
-    ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent per unit per month`, "usd", [1500, 8000, 25])).join("")}
-    ${RG.map(([k, r]) => ctrl(`globals|${k}`, D.meta[k].label, D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
+    ${ctrlSelect("globals|rentTest", "Rental test", [[0, "Same as condos, at stabilized value"], [1, "Yield on cost ≥ cap + spread"]], "Rental inputs are placeholders added on this site, not from the workbook. Switch the header to Rental or Best of either to use them.")}
+    ${Object.keys(D.zips).map((z) => ctrl(`zips|${z}|rent`, `${z} rent / unit / mo`, "usd", [1500, 8000, 25])).join("")}
+    ${RG.map(([k, r]) => ctrl(`globals|${k}`, L(k), D.meta[k].unit, r, SHORT_NOTES[k])).join("")}</details>`);
   groups.push(`<details class="grp"><summary>Sale prices by zip ($/net sf)<span class="chg"></span></summary>${Object.keys(D.zips).map((z) =>
-    ctrl(`zips|${z}|above`, `${z} above grade`, "usd", [500, 1600, 10]) + ctrl(`zips|${z}|below`, `${z} basement`, "usd", [300, 1200, 10])).join("")}</details>`);
+    ctrl(`zips|${z}|above`, `${z} above grade`, "usd", [500, 1600, 10]) + ctrl(`zips|${z}|below`, `${z} bsmt`, "usd", [300, 1200, 10])).join("")}</details>`);
   const counts = {};
   for (let i = 0; i < P.n; i++) counts[P.cls[i]] = (counts[P.cls[i]] || 0) + 1;
   const cls = P.classes.map((c, i) => ({ c, n: counts[i] || 0 })).sort((a, b) => b.n - a.n);
   groups.push(`<details class="grp" data-g="classes"><summary>Property classes counted<span class="chg"></span></summary>
-    <p class="note muted small">Excluded by default: condo buildings, tax-exempt, institutional, public and affordable classes.</p>
+    <p class="note muted small">Off by default: condo buildings, tax-exempt, institutional, public, affordable.</p>
     <div class="classes">${cls.map(({ c, n }) => `<label><input type="checkbox" data-cls="${esc(c)}" ${p.include[c] ? "checked" : ""}> ${esc(c)}<em>${fmt.int(n)}</em></label>`).join("")}</div></details>`);
   $("#groups").innerHTML = groups.join("");
 
@@ -283,13 +298,29 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["overview", "insights", "address", "archetypes", "map", "parcels", "method", "feedback"];
+const VIEWS = ["overview", "ask", "insights", "address", "archetypes", "map", "parcels", "method", "feedback"];
 function currentView() { const h = location.hash.slice(1).split("/")[0]; return VIEWS.includes(h) ? h : "overview"; }
+// drag the inputs panel's right edge to resize it (saved per browser)
+function initResizer() {
+  const app = $(".app"), bar = $("#ctlResizer"), KEY = "c1-ctl-width", MIN = 220, DEF = 300;
+  const set = (w) => { w = Math.round(Math.max(MIN, Math.min(w, Math.min(720, innerWidth * 0.6)))); app.style.setProperty("--ctlw", w + "px"); bar.setAttribute("aria-valuenow", w); return w; };
+  let w = +localStorage.getItem(KEY) || DEF; set(w);
+  const keep = (v) => { w = v; try { localStorage.setItem(KEY, v); } catch (e) {} };
+  bar.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault(); bar.setPointerCapture(ev.pointerId); document.body.classList.add("resizing");
+    const x0 = ev.clientX, w0 = $("#ctl").getBoundingClientRect().width;
+    const move = (e) => set(w0 + e.clientX - x0);
+    const up = (e) => { bar.releasePointerCapture(e.pointerId); document.body.classList.remove("resizing"); keep(set(w0 + e.clientX - x0)); bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+    bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+  });
+  bar.addEventListener("dblclick", () => keep(set(DEF)));
+  bar.addEventListener("keydown", (ev) => { const d = ev.key === "ArrowLeft" ? -20 : ev.key === "ArrowRight" ? 20 : 0; if (d) { ev.preventDefault(); keep(set(w + d)); } });
+}
 function renderView() {
   const v = currentView();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ overview: renderOverview, insights: renderInsightsView, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {}, feedback: renderFeedback })[v]();
+  ({ overview: renderOverview, ask: () => {}, insights: renderInsightsView, address: renderAddress, archetypes: renderArchetypes, map: renderMap, parcels: renderParcels, method: () => {}, feedback: renderFeedback })[v]();
 }
 
 function hbars(rows, f) {
@@ -1050,6 +1081,7 @@ async function boot() {
   $("#addSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-a]"); if (b) { p.globals.addOn = +b.dataset.a; syncControls(); schedule(); commit(); } });
   $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
+  initResizer();
   recompute();
 }
 boot();
