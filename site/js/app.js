@@ -238,8 +238,13 @@ const BK = () => (E.CASES.includes(p.globals.baseCase) ? p.globals.baseCase : ca
 function renderTenureSeg() {
   $("#tenSeg").innerHTML = E.TENURES.map((t) => `<button type="button" role="radio" aria-checked="${t === TEN()}" data-t="${t}">${E.TENURE_LABEL[t]}</button>`).join("");
 }
+function renderHeightSeg() {
+  const lo = p.globals.storiesLo;
+  $("#htSeg").innerHTML = `<span class="seglab">No-IZ max</span>` + [4, 3].map((n) => `<button type="button" role="radio" aria-checked="${n === lo}" data-h="${n}" title="Maximum height for a project with no inclusionary units">${n} stories</button>`).join("");
+}
 function renderCaseSeg() {
   renderTenureSeg();
+  renderHeightSeg();
   $("#caseSeg").innerHTML = E.CASES.map((k) => `<button type="button" role="radio" aria-checked="${k === caseKey}" data-k="${k}">Case ${k} · IZ ${fmt.pct(caseIZ(k))}</button>`).join("");
 }
 function delta(a, b, f = fmt.int, pctToo = true) {
@@ -1021,6 +1026,7 @@ async function boot() {
   if (matchMedia("(max-width: 760px)").matches) $$("details.grp").forEach((d) => { d.open = false; });
   bindMap(); bindParcels(); bindArchetypes(); bindAsk();
   $("#caseSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-k]"); if (b) { caseKey = b.dataset.k; recompute(); } });
+  $("#htSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-h]"); if (b) { p.globals.storiesLo = +b.dataset.h; syncControls(); schedule(); commit(); } });
   $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
   recompute();

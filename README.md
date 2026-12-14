@@ -9,6 +9,8 @@ square feet respond.
 ## What's on the site
 
 - **Header**: live headline finding and key figures for the chosen inclusionary case (A 20%, B 10%, C 0%).
+  A "No-IZ max" toggle caps buildings without inclusionary units at 4 or 3 stories (the base-height
+  input, applied to current zoning and the proposal); the Insights tab shows the impact of 3 vs 4.
 - **Model inputs** (left): every input from the workbook's Inputs sheet, as a slider plus a number
   box: setbacks for both scenarios, coverage, inclusionary shares and discount, zip prices, building
   program, costs, hurdle, and which property classes count. Each input resets on its own (↺); you can

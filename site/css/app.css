@@ -32,6 +32,7 @@ code{overflow-wrap:anywhere;font-size:.9em}
 .seg{display:flex;background:rgba(255,255,255,.1);border-radius:10px;padding:3px;gap:3px}
 .seg button{background:transparent;border:0;color:#fff;min-height:38px;border-radius:8px;padding:6px 12px;font-size:14px}
 .seg button[aria-checked=true]{background:var(--lime);color:#00463c;font-weight:600}
+.seg .seglab{align-self:center;color:rgba(255,255,255,.75);font-size:12px;padding:0 4px 0 8px;white-space:nowrap}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border-top:1px solid rgba(255,255,255,.25)}
 .fig{padding:12px 14px 4px 0;border-right:1px solid rgba(255,255,255,.15);margin-right:14px}
 .fig:last-child{border-right:0}

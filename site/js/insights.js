@@ -105,6 +105,22 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
   const lot5k = { w: 50, d: 100, area: 5000, land: lpsf * 5000 * (1 + g.landPrem), pa: z.above, pb: z.below, rent: z.rent };
   out.lot5k = { zip: topZip, landPsf: lpsf, land: lot5k.land, cur: breakEvenIZ(lot5k, cur, g, true), prop: breakEvenIZ(lot5k, prop, g, true) };
 
+  // 4b. height without inclusionary: 4 stories vs 3 stories, current zoning and the proposal
+  onStep("Comparing 3- and 4-story no-inclusionary height…");
+  await yieldNow();
+  const atLo = (n) => {
+    if (n === g.storiesLo) return { cur: aggC, prop: aggP };
+    const q = { ...p, globals: { ...g, storiesLo: n } };
+    return { cur: aggregate(P, q, cur, inc), prop: aggregate(P, q, prop, inc) };
+  };
+  const h4 = atLo(4); await yieldNow();
+  const h3 = atLo(3);
+  const pick = (a) => ({
+    viableCur: a.cur[bk || k].viable, unitsCur: a.cur[bk || k].units, sixCur: a.cur[bk || k].six, gsfCur: a.cur[bk || k].gsf,
+    viableProp: a.prop[k].viable, unitsProp: a.prop[k].units, sixProp: a.prop[k].six, gsfProp: a.prop[k].gsf,
+  });
+  out.height = { on: g.storiesLo, h4: pick(h4), h3: pick(h3) };
+
   // 5. the 4-story building held under the trigger
   const fpC = proForma(lot5k, cur, g), fpP = proForma(lot5k, prop, g);
   out.cap = {
@@ -191,6 +207,27 @@ export function renderInsights(I, p) {
   if (C.on) card("The 9-unit ceiling", `Counting the basement shrinks the largest no-inclusionary building by ${fmt.pct(1 - C.limProp / C.limCur)}`,
     `<p>A building with no inclusionary units must stay under ${fmt.int(g.smallUnits)} units and ${fmt.int(g.smallGsf)} gross sf. Today the basement is excluded from that gross sf, so a ${g.storiesLo}-story + basement building can have a footprint up to <b>${fmt.int(C.limCur)} sf</b>. The proposal counts the basement, cutting that to <b>${fmt.int(C.limProp)} sf</b>.</p>
      <p>On a typical 50 × 100 ft lot that means <b>${C.units5kCur} → ${C.units5kProp} units</b> (${fmt.int(C.gsf5kCur)} → ${fmt.int(C.gsf5kProp)} gsf), and profit on cost ${fmt.pct(C.pocCur, 1)} → ${fmt.pct(C.pocProp, 1)}, while the land costs the same. Going bigger means jumping to ${g.storiesHi} stories with inclusionary units.</p>`);
+
+  // no-inclusionary height: 4 vs 3 stories
+  if (I.height) {
+    const H = I.height, a = H.h4, b = H.h3;
+    const chg = (x, y) => `${fmt.int(x)} → ${fmt.int(y)} <small class="muted">(${y - x <= 0 ? "−" : "+"}${fmt.pct(Math.abs(pctOf(y - x, x)))})</small>`;
+    const dCur = b.viableCur - a.viableCur, dProp = b.viableProp - a.viableProp;
+    const effA = a.unitsProp - a.unitsCur, effB = b.unitsProp - b.unitsCur;
+    const rows = [
+      ["Viable parcels", a.viableCur, b.viableCur, a.viableProp, b.viableProp],
+      ["Units on viable parcels", a.unitsCur, b.unitsCur, a.unitsProp, b.unitsProp],
+      [`Viable parcels building ${g.storiesHi} stories (with IZ)`, a.sixCur, b.sixCur, a.sixProp, b.sixProp],
+    ];
+    card("Height without inclusionary", dProp < 0 || dCur < 0
+      ? `Capping no-inclusionary buildings at 3 stories cuts viable sites by ${fmt.pct(-pctOf(dProp, a.viableProp))} under the proposal`
+      : "Capping no-inclusionary buildings at 3 stories barely moves viable sites",
+      `<p>The header toggle sets how tall a building with no inclusionary units can go (now <b>${H.on} stories</b>${H.on !== 3 && H.on !== 4 ? ", set in the sidebar" : ""}). Projects that take on inclusionary can still go to ${g.storiesHi} stories on lots of ${fmt.int(g.lotThresh)} sf or more. Same inputs otherwise:</p>
+       <div class="scroll"><table class="mini"><tr><th></th><th>Current zoning: 4 → 3 stories</th><th>Proposal: 4 → 3 stories</th></tr>
+       ${rows.map(([l, c4, c3, p4, p3]) => `<tr><td style="text-align:left">${l}</td><td>${chg(c4, c3)}</td><td>${chg(p4, p3)}</td></tr>`).join("")}</table></div>
+       <p>Dropping from 4 to 3 stories takes ${fmt.pct(1 / (4 + g.bsmt))} of the floor area off a basement + 4-story building while the land costs the same, so many sites that pencil at 4 stories no longer do at 3. ${b.sixProp > a.sixProp ? `Some switch to the ${g.storiesHi}-story inclusionary option instead (${fmt.int(a.sixProp)} → ${fmt.int(b.sixProp)} sites under the proposal), ${b.unitsProp < a.unitsProp ? `but that does not make up for the sites lost: units still fall by ${fmt.int(a.unitsProp - b.unitsProp)}` : "enough to offset the units lost"}.` : `Hardly any switch to the ${g.storiesHi}-story inclusionary option at ${fmt.pct(I.izShare)} inclusionary, so the lower cap does not push projects into providing affordable units.`}</p>
+       <p class="small">Effect of the CDD proposal on units: <b>${fmt.signed(effA)}</b> with a 4-story no-inclusionary limit, <b>${fmt.signed(effB)}</b> with 3 stories. ${H.on === 3 ? "The header figures and every other card use 3 stories now." : "Switch the header toggle to 3 stories to see every other figure at that height."}</p>`);
+  }
 
   // inclusionary
   const iz = I.iz;
