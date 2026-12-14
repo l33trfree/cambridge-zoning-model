@@ -33,8 +33,7 @@ const SC = [
 ];
 const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
-  ["Building program", [["lotThresh", [0, 15000, 250]], ["storiesHi", [4, 10, 1]], ["storiesLo", [2, 6, 1]], ["bsmt", [0, 2, 1]],
-    ["smallGsf", [0, 30000, 500]], ["smallUnits", [0, 30, 1]], ["capLo", [0, 1, 1]], ["effLo", [0.6, 1, 0.01]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
+  ["Building program", [["lotThresh", [0, 15000, 250]], ["effLo", [0.6, 1, 0.01]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
   ["Additions to existing buildings", [["exStories", [1, 4, 0.5]], ["addHardPrem", [0, 0.6, 0.05]], ["addUp", [0, 1, 1]]]],
   ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
 ];
@@ -46,11 +45,12 @@ const disp = (v, u) => (isPct(u) ? Math.round(v * 10000) / 100 : v);
 const undisp = (v, u) => (isPct(u) ? v / 100 : v);
 
 function ctrl(path, label, unit, rng, note) {
+  if (isPct(unit) && !/%/.test(label)) label += " (%)";
   const v = getPath(p, path), d = getPath(D, path);
   const [mn, mx, st] = rng;
   const nStep = isPct(unit) ? st * 100 : st;
   return `<div class="ctrl" data-path="${esc(path)}" data-unit="${unit}">
-    <div class="lab"><span>${esc(label)}${note ? ` <i class="info" tabindex="0" title="${esc(note)}" aria-label="${esc(note)}">i</i>` : ""}</span><span class="def">was ${esc(fmtUnit(d, unit))}</span></div>
+    <div class="lab"><span>${esc(label)}${note ? ` <button type="button" class="info" data-tip="${esc(note)}" aria-label="About: ${esc(note)}" aria-expanded="false">i</button>` : ""}</span><span class="def">was ${esc(fmtUnit(d, unit))}</span></div>
     <div class="row"><input type="range" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${esc(label)}">
       <input type="number" step="${nStep}" value="${disp(v, unit)}" aria-label="${esc(label)} value${isPct(unit) ? " in percent" : ""}">
       <button class="rs" type="button" title="Reset to ${esc(fmtUnit(d, unit))}" aria-label="Reset ${esc(label)}">↺</button></div>${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
@@ -58,7 +58,7 @@ function ctrl(path, label, unit, rng, note) {
 function ctrlSelect(path, label, options, note) {
   const v = getPath(p, path);
   return `<div class="ctrl" data-path="${esc(path)}" data-unit="choice" data-kind="select">
-    <div class="lab"><span>${esc(label)}${note ? ` <i class="info" tabindex="0" title="${esc(note)}" aria-label="${esc(note)}">i</i>` : ""}</span></div>
+    <div class="lab"><span>${esc(label)}${note ? ` <button type="button" class="info" data-tip="${esc(note)}" aria-label="About: ${esc(note)}" aria-expanded="false">i</button>` : ""}</span></div>
     <div class="row sel"><select aria-label="${esc(label)}">${options.map(([val, l]) => `<option value="${val}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div>${DERIVED[path] ? `<p class="drv" data-drv="${esc(path)}"></p>` : ""}</div>`;
 }
@@ -90,7 +90,7 @@ const SHORT_LABEL = {
   izA: "Case A IZ share", izB: "Case B IZ share", izC: "Case C IZ share", izDisc: "IZ price discount",
   lotThresh: "Min lot for taller option", storiesHi: "Taller option stories", storiesLo: "Base option stories", bsmt: "Bsmt levels",
   smallGsf: "Small bldg: gsf <", smallUnits: "Small bldg: units <", capLo: "Hold base option under IZ trigger", effLo: "Efficiency, base option",
-  bsmtInTest: "Bsmt in size test", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
+  bsmtInTest: "Bsmt counts in large-bldg test", effSmall: "Efficiency, small bldg", effLarge: "Efficiency, large bldg", unitNsf: "Avg unit (nsf)",
   exStories: "Existing stories (est.)", addHardPrem: "Addition hard-cost premium", addUp: "Can add a floor",
   hard: "Hard cost / gsf", soft: "Flat soft cost / gsf", saleCost: "Sales cost", landPrem: "Land premium over assessed",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
@@ -107,7 +107,7 @@ const SHORT_NOTES = {
   frSum: "0 = no sum-to rule. CDD proposes 25 ft.", sideSum: "CDD proposes 15 ft (min 5 each).",
   cov: "1 − at-grade permeable share (guess).", minDim: "Below this the lot is unbuildable (guess).",
   izBsmt: "1 = basement counts toward the 10,000 sf inclusionary trigger (CDD proposal).", izA: "Applies to the taller option only.", izDisc: "Inclusionary sf sells this much below market.",
-  lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "1 = count basement in the 10,000 sf test.",
+  lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "Sets efficiency: a building with ≥ 10,000 gross sf or ≥ 10 units counts as large (lower efficiency). 1 = the basement counts toward that 10,000 sf; 0 = above-grade floors only.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
   exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).",
@@ -1082,6 +1082,14 @@ async function boot() {
   $("#tenSeg").addEventListener("click", (ev) => { const b = ev.target.closest("[data-t]"); if (b) { p.globals.tenure = b.dataset.t; schedule(); commit(); } });
   window.addEventListener("hashchange", () => { renderView(); });
   initResizer();
+  // ⓘ notes: click (or tap / Enter) to open, click elsewhere or Escape to close
+  const closeTips = (keep) => $$(".info[aria-expanded=true]").forEach((b) => { if (b !== keep) b.setAttribute("aria-expanded", "false"); });
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".info");
+    if (b) { ev.preventDefault(); ev.stopPropagation(); closeTips(b); b.setAttribute("aria-expanded", b.getAttribute("aria-expanded") === "true" ? "false" : "true"); }
+    else closeTips(null);
+  }, true);
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeTips(null); });
   recompute();
 }
 boot();
