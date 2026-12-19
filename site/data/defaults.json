@@ -58,6 +58,9 @@
   "yocSpread": 0.0125,
   "costMode": "itemized",
   "sDesign": 46,
+  "preScaleCut": 0.5,
+  "preScaleLo": 10000,
+  "preScaleHi": 25000,
   "sCons": 22,
   "sClose": 5,
   "sCont": 2,
@@ -412,6 +415,21 @@
    "label": "Design, engineering and pre-construction",
    "unit": "usd",
    "note": "Per gross sf. Architecture, structural/MEPFP/civil, survey, geotech, HERS, tree mitigation, neighbor access, utility coordination. 62% of the sample budget, scaled to $75 total."
+  },
+  "preScaleCut": {
+   "label": "Design / pre-construction cut for large buildings",
+   "unit": "pct",
+   "note": "From Raffi (12/2026): pre-development cost per gsf falls by this share, linearly from 10,000 gsf to 25,000 gsf and above."
+  },
+  "preScaleLo": {
+   "label": "Pre-construction cut starts above (gross sf)",
+   "unit": "sf",
+   "note": "Buildings at or below this size pay the full design / pre-construction cost per gsf."
+  },
+  "preScaleHi": {
+   "label": "Full pre-construction cut at (gross sf)",
+   "unit": "sf",
+   "note": "Buildings at or above this size pay the full cut."
   },
   "sCons": {
    "label": "Permits, insurance, taxes and fees during construction",

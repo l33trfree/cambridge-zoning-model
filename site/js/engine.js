@@ -68,6 +68,15 @@ function building(fp, stories, unitNsf, g, ok, forceSmall = false) {
 /** Itemized development (soft) cost per gross sf, excluding financing. */
 export const SOFT_ITEMS = ["sDesign", "sCons", "sClose", "sCont"];
 export function devSoft(g) { return SOFT_ITEMS.reduce((a, k) => a + (g[k] || 0), 0); }
+/**
+ * Share of the design / pre-construction (pre-development) cost per gsf a building of this size pays:
+ * 100% up to g.preScaleLo gross sf, falling linearly to (1 - g.preScaleCut) at g.preScaleHi and above.
+ */
+export function preScale(g, gsf) {
+  const lo = g.preScaleLo ?? 10000, hi = g.preScaleHi ?? 25000, cut = g.preScaleCut ?? 0;
+  if (!cut || !(gsf > lo)) return 1;
+  return gsf >= hi ? 1 - cut : 1 - cut * (gsf - lo) / (hi - lo);
+}
 
 /** Construction months for a building of n units: bmSmall up to projSmall units, bmLarge from projLarge units, linear between. */
 export function buildMonthsFor(g, n) {
@@ -87,7 +96,8 @@ export function buildMonthsFor(g, n) {
  *   pre-development and carried the whole timeline, the remaining equity from the start of construction;
  *   interest at prime + spread (simple), a debtFee once on each loan; equity charged equityRate per year,
  *   compounded, if eqInCost = 1.
- * cp.at(units) returns the coefficients for a building of that many units (cached).
+ * cp.at(units, gsf) returns the coefficients for a building of that many units and gross sf (cached);
+ * the design / pre-construction cost per gsf scales down with size (preScale).
  */
 export function costParams(g) {
   if (g.costMode !== "itemized") {
@@ -95,26 +105,27 @@ export function costParams(g) {
     const c = { kL: 1, kB, months: null };
     return { itemized: false, hard: g.hard, soft: g.soft, kB, at: () => c };
   }
-  const soft = devSoft(g), dev = g.hard + soft;
+  const soft = devSoft(g);
   const rate = g.prime + g.debtSpread;
   const pre = g.siteMonths + g.permitMonths;
   const eqF = (mo) => (g.eqInCost ? Math.pow(1 + g.equityRate, mo / 12) - 1 : 0);
   const cache = new Map();
-  const at = (units) => {
-    const bm = buildMonthsFor(g, units);
-    const key = bm;
+  const at = (units, gsf = 0) => {
+    const bm = buildMonthsFor(g, units), f = preScale(g, gsf);
+    const key = `${bm}|${f}`;
     if (cache.has(key)) return cache.get(key);
     const total = pre + bm + g.sellMonths, fromBuild = bm + g.sellMonths;
+    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, dev = g.hard + softB;
     const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
     const loan = g.ltc * dev, equity = dev - loan;
-    const preSpend = Math.min(g.sDesign || 0, equity);
+    const preSpend = Math.min(design, equity);
     const build = { // $ per gross sf
       int: loan * rate * (0.5 * bm + g.sellMonths) / 12,
       fee: loan * g.debtFee,
       eq: preSpend * eqF(total) + (equity - preSpend) * eqF(fromBuild),
     };
     const c = {
-      months: { pre, site: g.siteMonths, permit: g.permitMonths, build: bm, sell: g.sellMonths, total },
+      months: { pre, site: g.siteMonths, permit: g.permitMonths, build: bm, sell: g.sellMonths, total }, soft: softB, preScale: f,
       land, build,
       kL: 1 + land.int + land.fee + land.eq,
       kB: dev + build.int + build.fee + build.eq,
@@ -136,15 +147,15 @@ export function heightCosts(g) {
 }
 
 export function costStack(land, gsf, units, cp) {
-  const hard = gsf * cp.hard, soft = gsf * cp.soft;
-  if (!cp.itemized) return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null };
-  const c = cp.at(units);
+  const hard = gsf * cp.hard;
+  if (!cp.itemized) { const soft = gsf * cp.soft; return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null }; }
+  const c = cp.at(units, gsf), soft = gsf * c.soft;
   const interest = land * c.land.int + gsf * c.build.int;
   const fees = land * c.land.fee + gsf * c.build.fee;
   const equity = land * c.land.eq + gsf * c.build.eq;
   return { land, hard, soft, interest, fees, equity, total: land + hard + soft + interest + fees + equity, months: c.months };
 }
-const totalCost = (land, gsf, units, cp) => { const c = cp.at(units); return c.kL * land + c.kB * gsf; };
+const totalCost = (land, gsf, units, cp) => { const c = cp.at(units, gsf); return c.kL * land + c.kB * gsf; };
 
 /**
  * Viability test. "poc" (workbook): profit on cost >= hurdle. "min" (default with itemized financing):
@@ -160,7 +171,7 @@ export function testLabel(g, hurdle = g.hurdle) {
 }
 /** Residual land value: the land price at which this building just passes the test. */
 export function residualLand(rev, gsf, units, cp, g, hurdle = g.hurdle) {
-  const c = cp.at(units);
+  const c = cp.at(units, gsf);
   if (g.profitTest !== "min") return (rev / (1 + hurdle) - gsf * c.kB) / c.kL;
   return Math.min((rev / (1 + g.minProfitPct) - gsf * c.kB) / c.kL, (rev - g.minProfit - gsf * c.kB) / c.kL);
 }
@@ -206,7 +217,7 @@ export function additionOption(lot, s, g, fpLo, cp) {
   if (units < 1) return { gsf, units: 0, eff, nsf: 0, rev: 0, cost: 0, profit: 0, poc: -1, viable: 0, exFp, out };
   const nsf = gsf * eff;
   const rev = nsf * lot.pa * (1 - g.saleCost) * (lot.upLo || 1);
-  const cost = gsf * (cp.at(units).kB + g.hard * (g.addHardPrem || 0));
+  const cost = gsf * (cp.at(units, gsf).kB + g.hard * (g.addHardPrem || 0));
   const poc = (rev - cost) / cost;
   return { gsf, units, eff, nsf, rev, cost, profit: rev - cost, poc, viable: poc >= reqPoc(cost, g) ? 1 : 0, exFp, out };
 }

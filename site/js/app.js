@@ -94,7 +94,7 @@ const SHORT_LABEL = {
   exStories: "Existing bldg height (stories)", addHardPrem: "Addition hard-cost premium (%)", addUp: "Can add a floor (1 = yes)",
   hard: "Hard cost ($/gsf)", midHardPrem: "5–6 story hard-cost premium ($/gsf)", hiHardPrem: "7+ story hard-cost premium ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
-  sDesign: "Design & pre-con ($/gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
+  sDesign: "Design & pre-con ($/gsf)", preScaleCut: "Pre-con cut for large buildings (%)", preScaleLo: "Pre-con cut starts at (gsf)", preScaleHi: "Full cut at (gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
   prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
   equityRate: "Cost of equity (%/yr)", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)",
   bmSmall: "Build time, small (mo)", projSmall: "Small project ≤ (units)", bmLarge: "Build time, large (mo)", projLarge: "Large project ≥ (units)", sellMonths: "Sell-out / lease-up (mo)",
@@ -110,7 +110,7 @@ const SHORT_NOTES = {
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "Sets efficiency: a building with ≥ 10,000 gross sf or ≥ 10 units counts as large (lower efficiency). 1 = the basement counts toward that 10,000 sf; 0 = above-grade floors only.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
-  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings of 7 stories and above.",
+  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", preScaleCut: "Design / pre-construction cost per gsf falls by this share for large buildings.", preScaleLo: "Full design / pre-con cost per gsf up to this building size.", preScaleHi: "Full cut at this building size and above; linear in between.", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings of 7 stories and above.",
   addUp: "1 = out plus at most one more floor; 0 = outward only.",
   rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market (45% off = 55% of market).", rentalOver: "With “Rental over 20 units”, a building with more units than this is a rental; otherwise condos.",
 };
@@ -118,7 +118,7 @@ const RG = [["rentalOver", [0, 200, 1]], ["rentUnitNsf", [450, 1400, 25]], ["bsm
   ["opexUnit", [4000, 25000, 250]], ["reserveUnit", [0, 1500, 50]], ["capRate", [0.03, 0.08, 0.0025]], ["rentSaleCost", [0, 0.06, 0.005]],
   ["yocSpread", [0, 0.03, 0.0025]]];
 
-const SOFT = [["sDesign", [0, 120, 1]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
+const SOFT = [["sDesign", [0, 120, 1]], ["preScaleCut", [0, 0.9, 0.05]], ["preScaleLo", [0, 50000, 1000]], ["preScaleHi", [0, 100000, 1000]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
 const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], ["debtFee", [0, 0.02, 0.0025]], ["ltc", [0, 0.9, 0.05]],
   ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["siteMonths", [0, 18, 1]], ["permitMonths", [0, 24, 1]],
   ["bmSmall", [6, 36, 1]], ["projSmall", [1, 30, 1]], ["bmLarge", [6, 48, 1]], ["projLarge", [2, 60, 1]], ["sellMonths", [0, 24, 1]]];
@@ -236,7 +236,7 @@ function commit() {
   $("#undoBtn").disabled = !undoStack.length;
   save();
 }
-function save() { store.set({ source: D.source, sizeRule: 1, prem20: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
+function save() { store.set({ source: D.source, sizeRule: 1, prem20: 1, preScale: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
 
 // ------------------------------------------------------------------ recompute
 let pending = false;
@@ -1067,6 +1067,7 @@ async function boot() {
   if (saved && saved.source === D.source && saved.p) {
     try {
       if (!saved.sizeRule && saved.p.globals) delete saved.p.globals.tenure; // new default: rental over 20 units
+      if (!saved.preScale && saved.p.globals) for (const k of ["preScaleCut", "preScaleLo", "preScaleHi"]) delete saved.p.globals[k];
       if (!saved.prem20 && saved.p.globals) { delete saved.p.globals.midHardPrem; delete saved.p.globals.hiHardPrem; } // new default: $20 at 5-6 stories, $100 at 7+
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
       p.globals.baseCase = D.globals.baseCase; p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set

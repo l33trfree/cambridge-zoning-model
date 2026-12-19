@@ -359,8 +359,8 @@ function whyLost(ctx, k) {
     fpChg.push(B.fp[i] / A.fp[i] - 1);
     pocA.push(A.cases[k].poc[i]); pocB.push(B.cases[k].poc[i]);
     const land = P.av[i] * (1 + g.landPrem);
-    { const c = cpq.at(A.cases[k].units[i]); landShareA.push(land * c.kL / (land * c.kL + A.cases[k].gsf[i] * c.kB)); }
-    { const c = cpq.at(B.cases[k].units[i]); landShareB.push(land * c.kL / (land * c.kL + B.cases[k].gsf[i] * c.kB)); }
+    { const c = cpq.at(A.cases[k].units[i], A.cases[k].gsf[i]); landShareA.push(land * c.kL / (land * c.kL + A.cases[k].gsf[i] * c.kB)); }
+    { const c = cpq.at(B.cases[k].units[i], B.cases[k].gsf[i]); landShareB.push(land * c.kL / (land * c.kL + B.cases[k].gsf[i] * c.kB)); }
     unitsDrop.push(A.cases[k].units[i] - B.cases[k].units[i]);
   }
   const s = c.cases[k];
