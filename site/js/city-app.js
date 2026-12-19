@@ -93,6 +93,25 @@ function sel(path, label, opts) {
 }
 const ABATE_WHERE = [["none", "No abatement"], ["corridors", "Corridor districts only"], ["all", "Everywhere"]];
 const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inclusionary units"], ["iz", "Only inclusionary projects"]];
+/** Scenario title built from its settings, so the summary always says what the package contains. */
+function scenTitle(k) {
+  const s = st.scen[k];
+  if (k === "base") return "Baseline: zoning today";
+  const a = st.city.abatement, terms = `${a.full}+${a.phase}`;
+  const parts = [];
+  if (s.iz !== DEF.scen.base.iz || k === "s1") parts.push(`${fmt.pct(s.iz)} IZ`);
+  if (s.abate === "corridors") parts.push(`corridor abatements (${terms})`);
+  else if (s.abate === "all") parts.push(`abatements everywhere (${terms})`);
+  if (s.abate !== "none" && s.abateWho !== "all") parts.push(s.abateWho === "noniz" ? "abatement only without IZ units" : "abatement only for IZ projects");
+  if (s.cdd) parts.push(`CDD amendments${s.izExempt ? " (IZ projects exempt)" : ""}`);
+  if (s.noMinLot) parts.push("no minimum lot size");
+  if (s.side33) parts.push("3 + 3 ft side setbacks");
+  if (s.central && s.csq && s.csq !== "none") {
+    const o = CE.CSQ_OPTIONS[s.csq];
+    parts.push(o.core ? `Central Sq ${s.csq === "custom" ? "custom" : `${o.core}/${o.edge}`}` : "Central Sq custom");
+  }
+  return `${s.short}: ${parts.join(", ") || "no change"}`;
+}
 function scenGroup(k, open) {
   const s = `scen.${k}`;
   return `<details class="grp" ${open ? "open" : ""}><summary>${esc(st.scen[k].short)}<span class="chg"></span></summary>
@@ -208,7 +227,7 @@ function renderHeader() {
   const card = (k) => {
     const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
-    return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(sc.name)}</div>
+    return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(scenTitle(k))}</div>
       <div class="v">${fmt.int(t.units)} <small>units</small></div>
       <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
       ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
@@ -278,7 +297,7 @@ function renderScenarios() {
       k === "s2" ? (s.central ? "Includes Central Square" : "Leaves Central Square at baseline") : null,
     ].filter(Boolean);
   };
-  $("#pkgList").innerHTML = SK.map((k) => `<div class="pk" style="--sc:${SCOL[k]}"><h4>${esc(st.scen[k].name)}</h4><ul>${desc(k).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
+  $("#pkgList").innerHTML = SK.map((k) => `<div class="pk" style="--sc:${SCOL[k]}"><h4>${esc(scenTitle(k))}</h4><ul>${desc(k).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
     `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 keeps the CDD amendments on, since they are the current proposal; untick to see it without them.</p>`;
 }
 
