@@ -43,7 +43,8 @@
   "saleCost": 0.05,
   "landPrem": 0.0,
   "hurdle": 0.15,
-  "tenure": "condo",
+  "tenure": "size",
+  "rentalOver": 20,
   "rentUnitNsf": 850,
   "bsmtRentDisc": 0.25,
   "izRentDisc": 0.45,
@@ -250,7 +251,7 @@
   "izDisc": {
    "label": "Discount on inclusionary sf vs market",
    "unit": "pct",
-   "note": "From Raffi: inclusionary sf sells for 70% less (i.e. at 30% of market $/sf), above and below grade."
+   "note": "From Raffi: inclusionary ownership units sell at 30% of market $/sf (a 70% discount), above and below grade."
   },
   "lotThresh": {
    "label": "Minimum lot area for the taller option",
@@ -340,7 +341,12 @@
   "tenure": {
    "label": "Building type",
    "unit": "text",
-   "note": "condo = the workbook's for-sale model; rental = income approach; best = whichever pays better per parcel."
+   "note": "size = condos for a building of 20 units or fewer, rental above that (default, from Raffi 12/2026); condo = the workbook's for-sale model; rental = income approach; best = whichever pays better per parcel."
+  },
+  "rentalOver": {
+   "label": "Rental above this many units",
+   "unit": "n",
+   "note": "With building type 'Rental over 20 units', a building with more units than this is built as a rental; at or below it, as condos."
   },
   "rentUnitNsf": {
    "label": "Rental average unit size (net sf)",
@@ -355,7 +361,7 @@
   "izRentDisc": {
    "label": "Inclusionary rent discount vs market",
    "unit": "pct",
-   "note": "GUESS: inclusionary units at roughly 80% AMI rents, about 45% below new market rents."
+   "note": "From Raffi (12/2026): inclusionary rent is 55% of market, a 45% discount."
   },
   "vacancy": {
    "label": "Vacancy and credit loss",

@@ -22,6 +22,7 @@ p.globals.costMode = "flat"; // the workbook's flat $/sf soft cost, no financing
 p.globals.profitTest = "poc"; // and its profit-on-cost hurdle
 p.globals.capLo = 0; // lower option uses the full envelope
 p.globals.addOn = 0; // the workbook only tears down
+p.globals.tenure = "condo"; // the workbook is for-sale only
 p.globals.midHardPrem = 0; p.globals.hiHardPrem = 0; // the workbook has no height premium
 p.globals.baseCase = null; // workbook compares each case to itself
 for (const z in X.workbookZips) Object.assign(p.zips[z], X.workbookZips[z]); // the workbook's sale prices

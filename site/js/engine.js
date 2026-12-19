@@ -41,8 +41,8 @@ export function buildableDims(w, d, s) {
   };
 }
 
-export const TENURES = ["condo", "rental", "best"];
-export const TENURE_LABEL = { condo: "Condos for sale", rental: "Rental", best: "Best of either" };
+export const TENURES = ["size", "condo", "rental", "best"];
+export const TENURE_LABEL = { size: "Rental over 20 units", condo: "Condos for sale", rental: "Rental", best: "Best of either" };
 
 /**
  * Largest footprint the no-inclusionary option can use and stay under the inclusionary trigger
@@ -251,7 +251,8 @@ export function proForma(lot, s, g, opts = {}) {
   const add = additionOption(lot, s, g, fp, cp); // full setback envelope; the new floor area itself is held under the trigger
 
   const iz = { A: g.izA, B: g.izB, C: g.izC };
-  const condo = {}, rental = {}, best = {};
+  const condo = {}, rental = {}, best = {}, size = {};
+  const bigN = g.rentalOver ?? 20; // "size" tenure: a building with more than this many units is a rental, otherwise condos
   for (const k of CASES) {
     const rev6 = mkt6 * (1 - iz[k] * g.izDisc) * (1 - g.saleCost);
     const poc6 = g6 > 0 ? (rev6 - cost6) / cost6 : -1;
@@ -290,14 +291,30 @@ export function proForma(lot, s, g, opts = {}) {
     };
     const c = condo[k], r = rental[k];
     best[k] = (r.viable && !c.viable) || (r.viable === c.viable && r.poc > c.poc) ? r : c;
+
+    // size rule: each height is a rental if its condo version has more than bigN units, condos otherwise;
+    // then the better of the two heights, as in "best"
+    const rev6k = c.rev6 ?? mkt6 * (1 - iz[k] * g.izDisc) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
+    const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: g4 * e4, poc: poc4,
+      viable: fp > 0 && poc4 >= reqPoc(cost4, g) ? 1 : 0, izShare: 0, profit: rev4 - cost4, cost: cost4, rev: rev4, add: 0 };
+    const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: g6 * e6, poc: poc6k,
+      viable: fpH > 0 && g6 > 0 && poc6k >= reqPoc(cost6, g) ? 1 : 0, izShare: iz[k], profit: rev6k - cost6, cost: cost6, rev: rev6k, add: 0 };
+    const rOpt = (rb, ro, tall) => ({ tenure: "rental", tall, stories: tall ? g.storiesHi : g.storiesLo, units: rb.units, gsf: rb.gsf, nsf: rb.gsf * rb.eff,
+      poc: ro.poc, yoc: ro.yoc, noi: ro.noi, value: ro.value, viable: (tall ? fpH > 0 : fp > 0) && rb.gsf > 0 && ro.pass ? 1 : 0,
+      izShare: tall ? iz[k] : 0, profit: ro.profit, cost: ro.cost, rev: ro.rev });
+    const lo = units4 > bigN ? rOpt(rb4, r4, false) : cLo;
+    const hi = g6 > 0 ? (units6 > bigN ? rOpt(rb6, r6, true) : cHi) : null;
+    let sz = !hi || !((hi.viable && !lo.viable) || (hi.viable === lo.viable && hi.poc > lo.poc)) ? lo : hi;
+    if (add && add.viable && !sz.viable) sz = { ...cLo, units: add.units, gsf: add.gsf, nsf: add.nsf, poc: add.poc, viable: 1, profit: add.profit, cost: add.cost, rev: add.rev, add: 1 };
+    size[k] = { ...sz, rev6: rev6k, poc6: hi ? hi.poc : -1, r6 };
   }
-  const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : condo;
+  const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : g.tenure === "size" ? size : condo;
   return {
     fp, ok6, cp, cpHi: cpH,
     lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
     hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
     rlo: { ...rb4, ...r4 }, rhi: { ...rb6 }, add,
-    cases: t, condo, rental, best,
+    cases: t, condo, rental, best, size,
   };
 }
 

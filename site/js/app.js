@@ -98,7 +98,7 @@ const SHORT_LABEL = {
   prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
   equityRate: "Cost of equity (%/yr)", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)",
   bmSmall: "Build time, small (mo)", projSmall: "Small project ≤ (units)", bmLarge: "Build time, large (mo)", projLarge: "Large project ≥ (units)", sellMonths: "Sell-out / lease-up (mo)",
-  rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount (%)", izRentDisc: "IZ rent discount (%)", vacancy: "Vacancy & credit loss (%)",
+  rentalOver: "Rental above (units)", rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount (%)", izRentDisc: "IZ rent discount (%)", vacancy: "Vacancy & credit loss (%)",
   opexUnit: "Opex ($/unit/yr)", reserveUnit: "Reserves ($/unit/yr)", capRate: "Cap rate (%)", rentSaleCost: "Sale cost on value (%)",
   yocSpread: "Yield-on-cost spread over cap (%)",
 };
@@ -112,9 +112,9 @@ const SHORT_NOTES = {
   landPrem: "Land cost = assessed value × (1 + premium).",
   exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings over 6 stories.",
   addUp: "1 = out plus at most one more floor; 0 = outward only.",
-  rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market.",
+  rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market (45% off = 55% of market).", rentalOver: "With “Rental over 20 units”, a building with more units than this is a rental; otherwise condos.",
 };
-const RG = [["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], ["izRentDisc", [0, 0.9, 0.01]], ["vacancy", [0, 0.15, 0.005]],
+const RG = [["rentalOver", [0, 200, 1]], ["rentUnitNsf", [450, 1400, 25]], ["bsmtRentDisc", [0, 0.6, 0.01]], ["izRentDisc", [0, 0.9, 0.01]], ["vacancy", [0, 0.15, 0.005]],
   ["opexUnit", [4000, 25000, 250]], ["reserveUnit", [0, 1500, 50]], ["capRate", [0.03, 0.08, 0.0025]], ["rentSaleCost", [0, 0.06, 0.005]],
   ["yocSpread", [0, 0.03, 0.0025]]];
 
@@ -236,7 +236,7 @@ function commit() {
   $("#undoBtn").disabled = !undoStack.length;
   save();
 }
-function save() { store.set({ source: D.source, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
+function save() { store.set({ source: D.source, sizeRule: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
 
 // ------------------------------------------------------------------ recompute
 let pending = false;
@@ -281,7 +281,7 @@ function renderHeader() {
   const s = cmp.cases[caseKey];
   const du = s.unitsProp - s.unitsCur;
   const dv = s.viableProp - s.viableCur;
-  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (current zoning at ${fmt.pct(caseIZ(BK()))} inclusionary; proposal under Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
+  $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ size: "condo or (over " + (p.globals.rentalOver ?? 20) + " units) rental", condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (current zoning at ${fmt.pct(caseIZ(BK()))} inclusionary; proposal under Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
   const figs = [
     ["Viable parcels, proposed", fmt.int(s.viableProp), `vs ${fmt.int(s.viableCur)} now · ${delta(s.viableCur, s.viableProp)}`],
     ["Units on viable parcels", fmt.int(s.unitsProp), `vs ${fmt.int(s.unitsCur)} · ${delta(s.unitsCur, s.unitsProp)}`],
@@ -289,7 +289,7 @@ function renderHeader() {
     [TEN() === "condo" ? "Net saleable sf" : TEN() === "rental" ? "Net rentable sf" : "Net saleable + rentable sf", fmt.sf(s.nsfProp), `vs ${fmt.sf(s.nsfCur)} · ${delta(s.nsfCur, s.nsfProp, fmt.sf)}`],
     ["Parcels lost / gained", `${fmt.int(s.lost)} / ${fmt.int(s.gained)}`, `${fmt.int(s.unitsLost)} units on lost parcels`],
   ];
-  if (TEN() === "best") figs.push(["Viable as rental, proposed", `${fmt.int(s.rentalProp)}`, `of ${fmt.int(s.viableProp)} viable · ${fmt.int(s.rentalCur)} now`]);
+  if (TEN() === "best" || TEN() === "size") figs.push(["Viable as rental, proposed", `${fmt.int(s.rentalProp)}`, `of ${fmt.int(s.viableProp)} viable · ${fmt.int(s.rentalCur)} now`]);
   $("#figs").innerHTML = figs.map(([k, v, sub]) => `<div class="fig"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`).join("");
 }
 
@@ -589,7 +589,8 @@ function addressReport(i) {
       { k: "Condo · addition, keep building", o: e.optAdd, h: g.storiesLo, t: "condo", add: true },
     ].filter((x) => x.o && x.o.gsf > 0 && x.o.units > 0);
     const ten = TEN();
-    const pool = opts.filter((x) => ten === "best" || x.t === ten);
+    const bigN = g.rentalOver ?? 20, big = (x) => ((x.h === 6 ? e.opt6 : e.opt4)?.units || 0) > bigN;
+    const pool = opts.filter((x) => ten === "best" || (ten === "size" ? x.add || (x.t === "rental") === big(x) : x.t === ten));
     // a teardown that pencils comes first; an addition only where no teardown does (as in the engine)
     const best = pool.filter((x) => x.o.viable && !x.add).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => x.o.viable).sort((a, b) => b.o.profit - a.o.profit)[0] || pool.filter((x) => !x.add).sort((a, b) => b.o.poc - a.o.poc)[0] || pool[0] || null;
     // the addition on its own, whether or not additions are switched on
@@ -654,7 +655,7 @@ function addressReport(i) {
     <div class="acts" style="margin-top:12px"><button type="button" data-arch="${i}">Open in Lot archetypes to try other setbacks</button></div>
     <p class="small muted">Viability test: ${esc(E.testLabel(g))}, after interest, fees and the equity return. Residual land value is the most the land could cost for the best option to just pass. Change any input in the sidebar and this page updates.</p>`;
 }
-const TENURE_TXT = () => ({ condo: "condos for sale", rental: "rental", best: "the better of condo or rental" })[TEN()];
+const TENURE_TXT = () => ({ size: `condos, or rental above ${p.globals.rentalOver ?? 20} units`, condo: "condos for sale", rental: "rental", best: "the better of condo or rental" })[TEN()];
 
 // ------------------------------------------------------------------ map
 let mapPts = null, mapScale = null;
@@ -1065,6 +1066,7 @@ async function boot() {
   p = E.clone(D);
   if (saved && saved.source === D.source && saved.p) {
     try {
+      if (!saved.sizeRule && saved.p.globals) delete saved.p.globals.tenure; // new default: rental over 20 units
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
       p.globals.baseCase = D.globals.baseCase; p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
       for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };

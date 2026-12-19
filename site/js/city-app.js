@@ -19,7 +19,7 @@ function defaults() {
   return {
     scen: clone(CE.DEFAULT_SCENARIOS), city: clone(CE.DEFAULT_CITY), rules: clone(CE.DEFAULT_RULES),
     include: CE.defaultInclude(C.classes), zips: clone(D.zips),
-    g: { tenure: "condo", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime },
+    g: { tenure: "size", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime },
     mapK: "s1",
   };
 }
@@ -36,8 +36,9 @@ function load() {
     }
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
+    if (s && s.v < 7 && s.g) delete s.g.tenure; // v7: default tenure is condos, rental over 20 units
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 6) {
+    if (s && s.v >= 1 && s.v <= 7) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -49,7 +50,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 6, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 7, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -217,14 +218,14 @@ function syncDerived() {
 
 // ------------------------------------------------------------------ header
 function segs() {
-  $("#tenSeg").innerHTML = [["condo", "Condos"], ["rental", "Rental"], ["best", "Best of either"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${st.g.tenure === v}" data-ten="${v}">${l}</button>`).join("");
+  $("#tenSeg").innerHTML = [["size", "Rental over 20 units"], ["condo", "Condos"], ["rental", "Rental"], ["best", "Best of either"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${st.g.tenure === v}" data-ten="${v}">${l}</button>`).join("");
   $("#mapSeg").innerHTML = `<span class="seglab">Map and parcels:</span>` + SK.map((k) => `<button type="button" role="radio" aria-checked="${st.mapK === k}" data-mk="${k}">${esc(st.scen[k].short)}</button>`).join("");
 }
 function renderHeader() {
   segs();
   const b = run.t.base, s1 = run.t.s1, s2 = run.t.s2;
   const better = s1.units >= s2.units ? "s1" : "s2", other = better === "s1" ? "s2" : "s1";
-  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
+  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ size: "condo (rental over 20 units)", condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
   const card = (k) => {
     const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
