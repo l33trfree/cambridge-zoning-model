@@ -305,3 +305,15 @@ table.chg thead th.act{color:var(--acc)}
 #v-ask #answers{max-width:900px}
 #v-ask .sugg{max-width:900px}
 .addnote{margin:8px 0 0;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--good) 10%,transparent);border-left:3px solid var(--good);font-size:13px}
+/* model switch (C-1 model / citywide) */
+.modelbar{background:var(--hd);padding:10px max(3vw,16px) 0}
+.modelbar .pagenav{margin-bottom:0}
+.pagenav button{background:transparent;border:0;color:#fff;border-radius:8px;padding:8px 14px;font-size:14px;min-height:40px}
+.pagenav button[aria-pressed=true]{background:var(--lime);color:var(--hdsel,#00463c);font-weight:600}
+.pagenav button[aria-pressed=false]:hover{background:rgba(255,255,255,.15)}
+#cityView iframe{display:block;width:100%;height:calc(100vh - 60px);border:0}
+html.framed .pagenav{display:none}
+.pagenav{display:inline-flex;margin-bottom:14px}
+.pagenav a{color:#fff;text-decoration:none;border-radius:8px;padding:8px 14px;font-size:14px;min-height:38px;display:inline-flex;align-items:center}
+.pagenav a[aria-current=page]{background:var(--lime);color:var(--hdsel,#00463c);font-weight:600}
+.pagenav a:not([aria-current=page]):hover{background:rgba(255,255,255,.15)}

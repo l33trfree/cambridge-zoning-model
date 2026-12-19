@@ -1,0 +1,318 @@
+// Citywide zoning scenarios: every Cambridge parcel, every zoning district, overlays and PUDs.
+// Reuses the C-1 pro forma (engine.js) parcel by parcel, with district-specific heights, envelopes,
+// minimum lot size, inclusionary share and tax-abatement uplift. Pure functions, no DOM.
+import * as E from "./engine.js";
+
+// ------------------------------------------------------------------ district rules (baseline)
+// lo = stories of the no-inclusionary option (held under the 10-unit / 10,000 sf trigger, as in the C-1 model)
+// hi = stories of the inclusionary option; minLot = lot area needed for the hi option (sf)
+// env = setback envelope: "res" = residence-district setbacks (C-1 current / CDD proposed), "com" = commercial envelope
+// src = where the number comes from; anything marked GUESS needs checking against the ordinance.
+export const FAMILIES = {
+  res1: "Residence C-1 (incl. former A-1, A-2, B, C)",
+  resHi: "Higher-density residence (C-1A to C-3B)",
+  bus: "Business (BA, BB, BC)",
+  mas: "Mass Ave corridor (MAS)",
+  cam: "Cambridge St corridor (CAM)",
+  off: "Office (O)",
+  ind: "Industry (IA, IB)",
+  sd: "Special districts (SD, MXD, NP, CRDD, ASD)",
+  os: "Open space",
+};
+const R = (fam, lo, hi, minLot, env, src) => ({ fam, res: fam !== "os", lo, hi, minLot, env, src });
+const G = "GUESS";
+export const DEFAULT_RULES = {
+  "C-1": R("res1", 4, 6, 5000, "res", "2025 multifamily zoning: 4 stories, 6 with inclusionary on lots ≥ 5,000 sf (C-1 workbook)"),
+  "C-1A": R("resHi", 4, 6, 5000, "res", `${G}: treated like C-1`),
+  "C-2B": R("resHi", 4, 6, 0, "res", `${G}: 45 ft district, 6 with inclusionary`),
+  "C-2A": R("resHi", 6, 7, 0, "res", `${G}: ~60-70 ft`),
+  "C-2": R("resHi", 6, 9, 0, "res", `${G}: ~85 ft`),
+  "C-3": R("resHi", 6, 12, 0, "res", `${G}: ~120 ft`),
+  "C-3A": R("resHi", 6, 12, 0, "res", `${G}: ~120 ft`),
+  "C-3B": R("resHi", 6, 12, 0, "res", `${G}: ~120 ft`),
+  BA: R("bus", 4, 6, 0, "com", `${G}: 6 with inclusionary citywide (2025)`),
+  "BA-1": R("bus", 4, 6, 0, "com", G), "BA-2": R("bus", 4, 6, 0, "com", G), "BA-3": R("bus", 4, 6, 0, "com", G), "BA-4": R("bus", 4, 6, 0, "com", G),
+  BB: R("bus", 4, 8, 0, "com", `${G}: ~80 ft (Central and Harvard Squares are BB)`),
+  "BB-1": R("bus", 4, 8, 0, "com", G), "BB-2": R("bus", 4, 8, 0, "com", G),
+  BC: R("bus", 4, 7, 0, "com", G),
+  "MAS-6": R("mas", 4, 6, 0, "com", "Ord. 2025-16 (Mass Ave): 6 stories"),
+  "MAS-12": R("mas", 4, 12, 0, "com", "Ord. 2025-16: 8 base, 12 with active ground floor (bonus assumed taken)"),
+  "MAS-12A": R("mas", 4, 12, 0, "com", "Ord. 2025-16: as MAS-12"),
+  "MAS-18": R("mas", 4, 12, 0, "com", "Ord. 2025-16: 12 as of right; 18 in Porter Sq by PUD special permit (not modeled)"),
+  "CAM-6": R("cam", 4, 6, 0, "com", "Ord. 2025-17 (Cambridge St): 6 stories"),
+  "CAM-10": R("cam", 4, 10, 0, "com", "Ord. 2025-17: 10 with active ground floor (Lechmere)"),
+  "CAM-12": R("cam", 4, 12, 0, "com", "Ord. 2025-17: 12 with active ground floor (Webster)"),
+  "O-1": R("off", 4, 6, 0, "com", G), "O-2": R("off", 4, 8, 0, "com", G), "O-2A": R("off", 4, 8, 0, "com", G),
+  "O-3": R("off", 4, 8, 0, "com", G), "O-3A": R("off", 4, 8, 0, "com", G),
+  IA: R("ind", 4, 6, 0, "com", G), "IA-1": R("ind", 4, 6, 0, "com", G), "IA-2": R("ind", 4, 6, 0, "com", G),
+  IB: R("ind", 4, 6, 0, "com", G), "IB-1": R("ind", 4, 6, 0, "com", G), "IB-2": R("ind", 4, 6, 0, "com", G),
+  OS: R("os", 0, 0, 0, "com", "Open space: no housing"),
+};
+for (const z of ["SD-1", "SD-2", "SD-3", "SD-4", "SD-4A", "SD-5", "SD-6", "SD-7", "SD-8", "SD-8A", "SD-9", "SD-10(F)", "SD-10(H)", "SD-11", "SD-12", "SD-13", "SD-14", "SD-15", "MXD", "ASD", "NP", "CRDD"])
+  DEFAULT_RULES[z] = R("sd", 4, 8, 0, "com", `${G}: special district (Art. 14-17), height varies by subdistrict`);
+
+// ------------------------------------------------------------------ PUD special-permit path and height limits
+// Each PUD (or overlay listed in the zoning layer's PUD field) offers a special-permit route: the taller option can go
+// to hi stories on a development site of at least min sf, at the cost of extra permitting months. Combined names
+// ("PUD-3/PUD-5") take the most generous component. All heights here are GUESSES from Article 13 unless noted.
+const PU = (hi, min, months, src) => ({ on: true, hi, min, months, src });
+export const DEFAULT_PUDS = {
+  "PUD-1": PU(12, 40000, 9, "GUESS: Art. 13, ~120 ft"),
+  "PUD-2": PU(8, 40000, 9, "GUESS: ~85 ft"),
+  "PUD-3": PU(12, 40000, 9, "GUESS: ~120 ft"),
+  "PUD-3A": PU(12, 40000, 9, "GUESS: ~120 ft"),
+  "PUD-4": PU(8, 40000, 9, "GUESS: ~85 ft"), "PUD-4A": PU(8, 40000, 9, "GUESS: ~85 ft"),
+  "PUD-4B": PU(8, 40000, 9, "GUESS: ~85 ft"), "PUD-4C": PU(8, 40000, 9, "GUESS: ~85 ft"),
+  "PUD-5": PU(8, 40000, 9, "GUESS: ~85 ft"),
+  "PUD-6": PU(18, 40000, 9, "GUESS: North Point, ~220 ft"),
+  "PUD-7": PU(25, 40000, 12, "GUESS: Volpe site, residential towers"),
+  "PUD-8": PU(8, 40000, 9, "GUESS"),
+  "PUD-KS": PU(22, 40000, 12, "GUESS: Kendall Square, ~250 ft"),
+  "PUD-CDK": PU(12, 40000, 9, "GUESS"),
+  "PUD-POR": PU(18, 20000, 9, "Ord. 2025-16: up to 18 stories in Porter Square by PUD special permit; site size GUESS"),
+  "AOD-5": PU(8, 40000, 9, "GUESS: Alewife overlay special permit, ~85 ft"),
+  "AOD-6": PU(8, 40000, 9, "GUESS: Alewife overlay special permit, ~85 ft"),
+  "AOD-Q": PU(8, 40000, 9, "GUESS: Alewife Quadrangle special permit, ~85 ft"),
+  MXR: PU(8, 20000, 9, "GUESS: Mixed Use Residential overlay, ~85 ft"),
+};
+export const HARVARD = "Harvard Square";
+// Central Square upzoning options from the city's 2024-26 rezoning study (no petition adopted as of Dec 2026).
+// core = commercial-district parcels in the Central Square overlay (the Mass Ave / Main St business core);
+// edge = residence-district parcels in the overlay.
+export const CSQ_OPTIONS = {
+  none: { label: "No upzoning (55 ft, 80 ft by special permit)", src: "Today's Central Square overlay" },
+  cdd2024: { label: "CDD recommendation, Oct 2024: 18 core / 8 edge", core: 18, edge: 8, src: "CDD to City Council, Oct 2024 (Crimson, Cambridge Day)" },
+  high2024: { label: "July 2024 high option: 22 core / 8 edge", core: 22, edge: 8, src: "CDD test option, July 2024 (Cambridge Day); edge height GUESS" },
+  resident: { label: "Resident counterproposal: 12 core / 6 edge", core: 12, edge: 6, src: "Public comment, Oct 2024 (Cambridge Day): ~12 max, most ≤ 6" },
+  custom: { label: "Custom heights", src: "Your inputs" },
+};
+export const DEFAULT_LIMITS = {
+  pudOn: true,
+  hsqOn: true, hsqCap: 5, // Harvard Square overlay: 60 ft as of right (GUESS: 5 stories at ~12 ft)
+  hsqSP: false, hsqSPCap: 7, hsqSPMonths: 6, // special permit to 80 ft (GUESS: 7 stories), extra permitting months
+  csqOn: true, csqCap: 5, // Central Square overlay today: 55 ft as of right (~5 stories)
+  csqSP: false, csqSPCap: 7, csqSPMonths: 6, // 80 ft by special permit (~7 stories)
+  csqCore: 18, csqEdge: 8, // custom option
+  towerPrem: 0, // optional extra $/gsf hard cost over 12 stories, on top of the over-6-story premium
+};
+
+export const COM_ENV = { frontMin: 0, rearMin: 10, frSum: 0, sideMin: 0, sideSum: 0, cov: 0.9, minDim: 15, izBsmt: 0 };
+
+// Overlay / PUD names that matter to the scenarios
+export const CENTRAL = "Central Square";
+export const INSTITUTIONAL = ["Harvard, Radcliffe, Lesley", "Massachusetts Institute of Technology", "Episcopal Divinity School", "Matignon School",
+  "Cambridge Street Health Center", "Shady Hill School and BB&N School", "Observatory Hill", "Mount Auburn Hospital"];
+
+// Property classes included citywide: private, taxable residential and commercial land. Excluded: condominiums,
+// tax-exempt, institutional, public, utility and deed-restricted affordable.
+const EXCLUDE = /^(CONDO|AFFORDABLE|Housing Authority|Housing, Other|Private |Church|Charitable|Other|Vacant|Improved|Imprvd|US Gov|DCR|Rectory|PUB UTIL|Utility|Vacnt|Transportation|121 Corp|Cemeter|Hospital|Fraternity|FRAT|DORM|CHILD-CARE|ASSISTED|NURSING|RES-PDV|RES-LAND-IMP|RES LND-IMP PT|RES-UDV-PARK|ELEC|TELE-EXCH|\(no assessor)/i;
+export function defaultInclude(classes) { const o = {}; for (const c of classes) o[c] = !EXCLUDE.test(c); return o; }
+
+// ------------------------------------------------------------------ tax abatement
+/** Present value of an abatement as a share of property value: taxRate per $ x PV of (full years + linear phase-out). */
+export function abatementValue(a) {
+  let pv = 0;
+  const r = a.disc, n = a.full + a.phase;
+  for (let t = 1; t <= n; t++) {
+    const share = t <= a.full ? 1 : 1 - (t - a.full) / (a.phase + 1);
+    pv += share / Math.pow(1 + r, t);
+  }
+  return (a.rate / 1000) * pv * a.capture;
+}
+
+// ------------------------------------------------------------------ parcels
+export function prepareCity(raw) {
+  const n = raw.n;
+  return {
+    n, id: raw.id, addr: raw.addr, zip: raw.zip, classes: raw.classes, zones: raw.zones, puds: raw.puds, overlays: raw.overlays,
+    cls: Int16Array.from(raw.cls), zone: Int16Array.from(raw.zone), pud: Int16Array.from(raw.pud), ov: raw.ov,
+    area: Float64Array.from(raw.area), w: Float64Array.from(raw.w), d: Float64Array.from(raw.d), rect: Float64Array.from(raw.rect),
+    av: Float64Array.from(raw.av), units0: Float64Array.from(raw.units0), liv: Float64Array.from(raw.liv), yr: Int16Array.from(raw.yr),
+    lat: Float64Array.from(raw.lat), lon: Float64Array.from(raw.lon), zshare: Float64Array.from(raw.zshare),
+  };
+}
+
+// ------------------------------------------------------------------ scenarios
+export const SCEN_KEYS = ["base", "s1", "s2"];
+export const DEFAULT_SCENARIOS = {
+  base: { name: "Baseline: zoning today", short: "Baseline", odds: 1, cdd: false, iz: 0.2, abate: "none", abateWho: "all", izExempt: false, noMinLot: false, side33: false, central: true, csq: "none" },
+  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", odds: 0.6, cdd: true, iz: 0.1, abate: "corridors", abateWho: "all", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
+  s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", odds: 0.5, cdd: true, iz: 0.2, abate: "all", abateWho: "all", izExempt: false, noMinLot: true, side33: false, central: true, centralOdds: 1, csq: "cdd2024" },
+};
+export const DEFAULT_CITY = {
+  abatement: { rate: 5.12, full: 3, phase: 3, disc: 0.07, capture: 1 },
+  midHardPrem: 25, // $/gsf added to hard cost for a 5- or 6-story building
+  hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
+  corridors: ["mas", "cam", "bus"],
+  puds: DEFAULT_PUDS,
+  limits: DEFAULT_LIMITS,
+  cddFams: ["res1"],
+};
+
+/** Resolve one parcel's inputs under a scenario. */
+function parcelSetup(C, i, ctx, sc) {
+  const zn = C.zones[C.zone[i]], r = ctx.rules[zn];
+  if (!r || !r.res || !ctx.inc[i]) return null;
+  const inCentral = ctx.centralMask[i] === 1;
+  const applies = !(inCentral && !sc.central); // Central Square left at baseline unless the scenario includes it
+  const S = applies ? sc : ctx.scen.base;
+  const cddHere = S.cdd && r.env === "res" && ctx.city.cddFams.includes(r.fam);
+  let env = r.env === "res" ? (cddHere ? ctx.p.scenarios.proposed : ctx.p.scenarios.current) : COM_ENV;
+  if (S.side33 && r.env === "res") env = { ...env, sideMin: 3, sideSum: 6 };
+  const sHi = cddHere && S.izExempt ? (S.side33 ? { ...ctx.p.scenarios.current, sideMin: 3, sideSum: 6 } : ctx.p.scenarios.current) : null;
+  const corridor = ctx.city.corridors.includes(r.fam);
+  const abate = S.abate === "all" || (S.abate === "corridors" && corridor);
+  const lotThresh = S.noMinLot ? 0 : r.minLot;
+  // heights: district rule, held down by the Harvard Square limit; PUD special-permit path offered separately
+  const L = ctx.city.limits || DEFAULT_LIMITS;
+  let lo = r.lo, hi = r.hi, months = 0, cap = Infinity;
+  if (L.hsqOn && ctx.hsqMask[i]) { cap = L.hsqSP ? L.hsqSPCap : L.hsqCap; if (L.hsqSP) months = L.hsqSPMonths; }
+  let upzoned = 0;
+  if (inCentral) {
+    const o = CSQ_OPTIONS[S.csq || "none"] || CSQ_OPTIONS.none;
+    if (S.csq && S.csq !== "none") {
+      const core = S.csq === "custom" ? L.csqCore : o.core, edge = S.csq === "custom" ? L.csqEdge : o.edge;
+      const h = r.env === "com" ? core : edge;
+      if (h > hi) upzoned = h; // offered as an "up to" path below, alongside today's rules
+    }
+    if (L.csqOn) { cap = Math.min(cap, L.csqSP ? L.csqSPCap : L.csqCap); if (L.csqSP) months = L.csqSPMonths; }
+  }
+  const capped = hi > cap && !upzoned;
+  lo = Math.min(lo, cap); hi = Math.min(hi, cap);
+  let pud = null;
+  if (L.pudOn && C.pud[i]) {
+    let best = null;
+    for (const name of C.puds[C.pud[i]].split("/")) {
+      const u = ctx.city.puds[name];
+      if (u && u.on && C.area[i] >= u.min && (!best || u.hi > best.hi)) best = u;
+    }
+    if (best && Math.min(best.hi, cap) > hi) pud = { hi: Math.min(best.hi, cap), months: months + best.months };
+  }
+  if (upzoned && (!pud || upzoned > pud.hi)) pud = { hi: upzoned, months: 0, upz: 1 };
+  return { zn, r, env, sHi, abate, lotThresh, iz: S.iz, who: S.abateWho, lo, hi, months, capped, pud, upzoned: upzoned ? 1 : 0 };
+}
+
+const gCache = new Map();
+function districtG(ctx, lo, hi, lotThresh, iz, months = 0) {
+  const key = `${ctx.gKey}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}`;
+  let o = gCache.get(key);
+  if (!o) {
+    const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
+    g.permitMonths = (ctx.p.globals.permitMonths || 0) + months;
+    // each option pays the hard-cost premium for its own height
+    const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 25) : 0);
+    g.hard = ctx.p.globals.hard + prem(lo);
+    const gHi = { ...g, hard: ctx.p.globals.hard + prem(hi) };
+    o = { g, cp: E.costParams(g), cpHi: E.costParams(gHi) };
+    if (gCache.size > 500) gCache.clear();
+    gCache.set(key, o);
+  }
+  return o;
+}
+
+export function makeCtx(C, p, city, rules, scen, include) {
+  const inc = new Uint8Array(C.n);
+  const incCls = C.classes.map((c) => (include[c] ? 1 : 0));
+  const ci = C.overlays.indexOf(CENTRAL), hi_ = C.overlays.indexOf(HARVARD);
+  const centralMask = new Uint8Array(C.n), hsqMask = new Uint8Array(C.n);
+  for (let i = 0; i < C.n; i++) {
+    inc[i] = incCls[C.cls[i]];
+    if (C.ov[i].includes(ci)) centralMask[i] = 1;
+    if (C.ov[i].includes(hi_)) hsqMask[i] = 1;
+  }
+  gCache.clear();
+  return { p, city, rules, scen, inc, centralMask, hsqMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement) };
+}
+
+/** Evaluate every parcel under one scenario. */
+export function evalCity(C, ctx, sc, only = null) {
+  const n = C.n;
+  const o = {
+    ok: new Uint8Array(n), viable: new Uint8Array(n), units: new Int32Array(n), izUnits: new Float32Array(n),
+    stories: new Int8Array(n), gsf: new Float64Array(n), poc: new Float32Array(n), profit: new Float64Array(n), abated: new Uint8Array(n),
+    pud: new Uint8Array(n), capped: new Uint8Array(n), upz: new Uint8Array(n),
+  };
+  for (let i = 0; i < n; i++) {
+    if (only && !only[i]) continue;
+    const su = parcelSetup(C, i, ctx, sc);
+    if (!su) continue;
+    o.ok[i] = 1;
+    o.capped[i] = su.capped ? 1 : 0; o.upz[i] = su.upzoned;
+    const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months);
+    const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
+    const up = su.abate ? ctx.up : 1;
+    const lot = {
+      w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem),
+      pa: z.above, pb: z.below, rent: z.rent,
+      upLo: su.who === "iz" ? 1 : up, upHi: su.who === "noniz" ? 1 : up,
+    };
+    let c = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi }).cases.A, viaPud = 0;
+    if (su.pud) {
+      // PUD special permit or Central Square upzoning: the taller inclusionary option may go UP TO the new height,
+      // so try today's height, the new maximum and common steps between, and keep the best.
+      const hs = new Set([su.pud.hi]);
+      for (const h of [6, 8, 10, 12, 15, 18, 22, 25, 30]) if (h > su.hi && h < su.pud.hi) hs.add(h);
+      for (const h of hs) {
+        const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months);
+        const c2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi }).cases.A;
+        if (c2.tall && ((c2.viable && !c.viable) || (c2.viable === c.viable && c2.profit > c.profit))) { c = c2; viaPud = su.pud.upz ? 2 : 1; }
+      }
+    }
+    o.poc[i] = c.poc; o.profit[i] = c.profit;
+    if (c.viable) {
+      o.viable[i] = 1; o.units[i] = c.units; o.stories[i] = c.stories; o.gsf[i] = c.gsf;
+      o.izUnits[i] = c.units * (c.izShare || 0);
+      o.abated[i] = (c.tall ? lot.upHi : lot.upLo) > 1 ? 1 : 0;
+      o.pud[i] = viaPud === 1 ? 1 : 0;
+    }
+  }
+  return o;
+}
+
+export function totals(C, ev, mask = null) {
+  const t = { parcels: 0, viable: 0, units: 0, netUnits: 0, izUnits: 0, tall: 0, gsf: 0, abated: 0, pud: 0, pudUnits: 0, capped: 0 };
+  for (let i = 0; i < C.n; i++) {
+    if (!ev.ok[i] || (mask && !mask(i))) continue;
+    t.parcels++;
+    if (ev.capped[i]) t.capped++;
+    if (!ev.viable[i]) continue;
+    if (ev.pud[i]) { t.pud++; t.pudUnits += ev.units[i]; }
+    t.viable++; t.units += ev.units[i]; t.netUnits += ev.units[i] - C.units0[i]; t.izUnits += ev.izUnits[i]; t.gsf += ev.gsf[i];
+    if (ev.stories[i] > 4) t.tall++;
+    if (ev.abated[i]) t.abated++;
+  }
+  t.izUnits = Math.round(t.izUnits);
+  return t;
+}
+
+/** Status of a parcel in scenario b relative to baseline a. */
+export const ST = { EXCL: 0, BOTH: 1, LOST: 2, GAINED: 3, NEITHER: 4 };
+export function status(a, b, i) {
+  if (!a.ok[i]) return ST.EXCL;
+  if (a.viable[i] && b.viable[i]) return ST.BOTH;
+  if (a.viable[i]) return ST.LOST;
+  if (b.viable[i]) return ST.GAINED;
+  return ST.NEITHER;
+}
+
+/** Run baseline + scenarios. Scenario 2's Central Square "maybe" is evaluated both ways for the expected value. */
+export function runAll(C, p, city, rules, scen, include) {
+  const ctx = makeCtx(C, p, city, rules, scen, include);
+  const ev = {};
+  for (const k of SCEN_KEYS) ev[k] = evalCity(C, ctx, scen[k]);
+  const s2noC = evalCity(C, ctx, { ...scen.s2, central: false });
+  const s2C = evalCity(C, ctx, { ...scen.s2, central: true });
+  return { ctx, ev, s2noC, s2C };
+}
+
+/** Odds-weighted expectation of a metric: base + odds x (scenario - base). Scenario 2 mixes with/without Central Square. */
+export function expected(run, scen, k, metric, C) {
+  const b = totals(C, run.ev.base)[metric];
+  if (k === "base") return b;
+  if (k === "s2") {
+    const pc = scen.s2.centralOdds ?? 1;
+    const v = pc * totals(C, run.s2C)[metric] + (1 - pc) * totals(C, run.s2noC)[metric];
+    return b + scen.s2.odds * (v - b);
+  }
+  return b + scen[k].odds * (totals(C, run.ev[k])[metric] - b);
+}

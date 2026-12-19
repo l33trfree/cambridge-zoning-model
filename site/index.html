@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>C-1 zoning playground</title>
-<meta name="claude:search" content="An interactive model of whether Residence C-1 parcels in Cambridge, MA can be redeveloped as condos under current zoning versus proposed setback, coverage and inclusionary changes. Move sliders for setbacks, inclusionary share, prices and costs to see viable parcels, units and square feet change; explore common lot archetypes with site-plan sketches and 4-story versus 6-story economics; ask sensitivity questions in a sidebar. A zoning feasibility calculator and policy sandbox.">
+<meta name="claude:search" content="An interactive model of whether Residence C-1 parcels in Cambridge, MA can be redeveloped as condos under current zoning versus proposed setback, coverage and inclusionary changes, with a second citywide view covering every district, overlay and PUD under a baseline and two policy scenarios. Move sliders for setbacks, inclusionary share, prices and costs to see viable parcels, units and square feet change; explore common lot archetypes with site-plan sketches and 4-story versus 6-story economics; ask sensitivity questions in a sidebar. A zoning feasibility calculator and policy sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -12,6 +12,11 @@
 <script>try{var t=localStorage.getItem("c1-theme");if(t&&t!=="auto")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
+<div class="modelbar" id="modelbar"><nav class="seg pagenav" aria-label="Model">
+  <button type="button" id="mC1" data-model="c1" aria-pressed="true">C-1 model</button>
+  <button type="button" id="mCity" data-model="city" aria-pressed="false">Citywide: all districts</button>
+</nav></div>
+<section id="cityView" hidden aria-label="Citywide zoning scenarios"></section>
 <header class="top band">
   <div class="wrap">
     <div class="titlerow">
@@ -219,5 +224,38 @@
 
 </div>
 <script type="module" src="js/app.js"></script>
+<script>
+{
+  // Switch between the C-1 model and the citywide view in place (the viewer always reloads this page).
+  // The choice is kept in the hash (#citywide) and in this browser.
+  const KEY = "c1-model", c1 = [document.querySelector("header.top"), document.querySelector(".app")];
+  const view = document.getElementById("cityView");
+  const show = (m, push) => {
+    const city = m === "city";
+    for (const el of c1) el.hidden = city;
+    view.hidden = !city;
+    if (city && !view.firstChild) {
+      const f = document.createElement("iframe");
+      f.src = "city.html"; f.title = "Citywide zoning scenarios";
+      view.append(f);
+    }
+    document.getElementById("mC1").setAttribute("aria-pressed", String(!city));
+    document.getElementById("mCity").setAttribute("aria-pressed", String(city));
+    try { localStorage.setItem(KEY, m); } catch (e) {}
+    if (push) {
+      if (city) location.hash = "citywide";
+      else if (location.hash === "#citywide") location.hash = "insights";
+    }
+    if (!city) dispatchEvent(new Event("resize"));
+  };
+  document.getElementById("modelbar").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (b) show(b.dataset.model, true); });
+  addEventListener("hashchange", () => { if (location.hash === "#citywide") show("city"); });
+  let start = "c1";
+  try { start = localStorage.getItem(KEY) || "c1"; } catch (e) {}
+  if (location.hash === "#citywide") start = "city";
+  else if (location.hash && location.hash !== "#") start = "c1";
+  show(start);
+}
+</script>
 </body>
 </html>

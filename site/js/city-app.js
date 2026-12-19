@@ -1,0 +1,532 @@
+import * as CE from "./city-engine.js";
+import { fmt, esc } from "./charts.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const LS = "c1city:v1";
+
+let C, D, SH, run, st, DEF;
+const ui = { page: 0, q: "", zone: "", status: "", sel: -1, mapShow: { 0: false, 1: true, 2: true, 3: true, 4: true }, zones: true, central: true };
+const SK = CE.SCEN_KEYS;
+const SCOL = { base: "var(--cur)", s1: "var(--prop)", s2: "var(--c3)" };
+const STATUS_COLORS = { 0: "#8a8f98", 1: "var(--good)", 2: "var(--bad)", 3: "var(--gain)", 4: "var(--none)" };
+const STATUS_LABEL = ["Excluded or no housing", "Viable in both", "Loses viability", "Gains viability", "Not viable either"];
+const FAM_COL = { res1: "#cfe3c2", resHi: "#e9d58b", bus: "#f0a3a3", mas: "#e57373", cam: "#d98ad6", off: "#9ec5f0", ind: "#c6b3e6", sd: "#a7d8d0", os: "#8fcf8f" };
+
+// ------------------------------------------------------------------ state
+function defaults() {
+  return {
+    scen: clone(CE.DEFAULT_SCENARIOS), city: clone(CE.DEFAULT_CITY), rules: clone(CE.DEFAULT_RULES),
+    include: CE.defaultInclude(C.classes), zips: clone(D.zips),
+    g: { tenure: "condo", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime },
+    mapK: "s1",
+  };
+}
+function load() {
+  st = DEF = null;
+  DEF = defaults();
+  st = clone(DEF);
+  try {
+    const s = JSON.parse(localStorage.getItem(LS) || "null");
+    if (s && s.v === 1 && s.city) { delete s.city.hiHardPrem; if (s.city.limits) delete s.city.limits.towerPrem; } // premiums changed in v2
+    if (s && s.v < 3 && s.scen) { // v3: Central Square 18/8 in both packages, Scenario 2's Central Square certain
+      if (s.scen.s1) { delete s.scen.s1.csq; delete s.scen.s1.name; }
+      if (s.scen.s2) { delete s.scen.s2.centralOdds; delete s.scen.s2.name; }
+    }
+    if (s && s.v >= 1 && s.v <= 3) {
+      for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
+      if (s.mapK) st.mapK = s.mapK;
+    }
+  } catch (e) {}
+}
+function deepMerge(a, b) {
+  if (Array.isArray(b) || typeof b !== "object" || b === null) return b;
+  const o = { ...a };
+  for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
+  return o;
+}
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 3, ...st })); } catch (e) {} }
+
+function params() {
+  const p = clone(D);
+  Object.assign(p.globals, st.g);
+  p.zips = st.zips;
+  return p;
+}
+
+// ------------------------------------------------------------------ compute
+let tmr = 0;
+function schedule() { clearTimeout(tmr); tmr = setTimeout(recompute, 120); }
+function recompute() {
+  run = CE.runAll(C, params(), st.city, st.rules, st.scen, st.include);
+  run.t = {}; for (const k of SK) run.t[k] = CE.totals(C, run.ev[k]);
+  run.exp = {}; for (const k of SK) run.exp[k] = { units: CE.expected(run, st.scen, k, "units", C), izUnits: CE.expected(run, st.scen, k, "izUnits", C), viable: CE.expected(run, st.scen, k, "viable", C) };
+  save();
+  renderHeader();
+  syncDerived();
+  renderView();
+}
+
+// ------------------------------------------------------------------ controls
+const get = (path) => path.split(".").reduce((a, k) => a?.[k], st);
+const getD = (path) => path.split(".").reduce((a, k) => a?.[k], DEF);
+function set(path, v) { const ks = path.split("."), last = ks.pop(); ks.reduce((a, k) => a[k], st)[last] = v; }
+const pct = (u) => u === "pct";
+function num(path, label, unit, [mn, mx, step], note = "") {
+  const v = get(path), d = getD(path), show = pct(unit) ? +(v * 100).toFixed(2) : v;
+  const dshow = pct(unit) ? fmt.pct(d) : unit === "usd" ? "$" + fmt.int(d) : fmt.int(d) + (unit === "sf" ? " sf" : "");
+  return `<div class="ctrl${v !== d ? " changed" : ""}" data-path="${path}" data-unit="${unit}">
+    <div class="lab"><span>${esc(label)}${pct(unit) ? " (%)" : ""}</span><span class="def">was ${esc(dshow)}</span></div>
+    ${note ? `<p class="note">${note}</p>` : ""}
+    <div class="row"><input type="range" min="${mn}" max="${mx}" step="${step}" value="${v}" aria-label="${esc(label)}">
+    <input type="number" id="n-${path.replace(/\W/g, "-")}" step="${pct(unit) ? step * 100 : step}" value="${show}" aria-label="${esc(label)} value">
+    <button class="rs" type="button" aria-label="Reset ${esc(label)}">↺</button></div></div>`;
+}
+function chk(path, label, note = "") {
+  return `<label class="chk ctrlc" data-path="${path}"><input type="checkbox" id="c-${path.replace(/\W/g, "-")}" ${get(path) ? "checked" : ""}> <span>${label}${note ? `<br><span class="muted small">${note}</span>` : ""}</span></label>`;
+}
+function sel(path, label, opts) {
+  const v = get(path);
+  return `<div class="ctrl" data-path="${path}" data-unit="choice"><div class="lab"><span>${esc(label)}</span></div>
+    <div class="row sel"><select id="s-${path.replace(/\W/g, "-")}" aria-label="${esc(label)}">${opts.map(([o, l]) => `<option value="${o}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>`;
+}
+const ABATE_WHERE = [["none", "No abatement"], ["corridors", "Corridor districts only"], ["all", "Everywhere"]];
+const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inclusionary units"], ["iz", "Only inclusionary projects"]];
+function scenGroup(k, open) {
+  const s = `scen.${k}`;
+  return `<details class="grp" ${open ? "open" : ""}><summary>${esc(st.scen[k].short)}<span class="chg"></span></summary>
+    ${k !== "base" ? num(`${s}.odds`, "Odds it passes", "pct", [0, 1, 0.05]) : ""}
+    ${num(`${s}.iz`, "Inclusionary share on the taller option", "pct", [0, 0.3, 0.01])}
+    ${chk(`${s}.cdd`, "CDD setback amendments adopted", "Front + rear sum-to 25 ft, sides sum-to 15 ft, 80% coverage; basement counts toward the trigger (the C-1 model's proposal).")}
+    ${chk(`${s}.izExempt`, "Inclusionary projects exempt from the CDD amendments", "The taller inclusionary option keeps today's setbacks.")}
+    ${sel(`${s}.abate`, "Tax abatement applies", ABATE_WHERE)}
+    ${sel(`${s}.abateWho`, "Abatement goes to", ABATE_WHO)}
+    ${chk(`${s}.noMinLot`, "No minimum lot size for the taller option")}
+    ${chk(`${s}.side33`, "Side setbacks 3 ft + 3 ft in residence districts", "One other reading of “3+3”.")}
+    ${sel(`${s}.csq`, "Central Square upzoning", Object.entries(CE.CSQ_OPTIONS).map(([v, o]) => [v, o.label]))}
+    ${k === "s2" ? chk(`${s}.central`, "Package includes Central Square (shown in the totals)") + num(`${s}.centralOdds`, "Odds Central Square is in, given the package passes", "pct", [0, 1, 0.05]) : ""}
+  </details>`;
+}
+function buildControls() {
+  const famChk = (path, fams) => `<div class="classes">${fams.map((f) => `<label><input type="checkbox" data-fam="${f}" data-list="${path}" ${get(path).includes(f) ? "checked" : ""}> ${esc(CE.FAMILIES[f])}</label>`).join("")}</div>`;
+  $("#groups").innerHTML = `
+    ${scenGroup("s1", true)}${scenGroup("s2", true)}${scenGroup("base", false)}
+    <details class="grp"><summary>Tax abatement terms<span class="chg"></span></summary>
+      ${num("city.abatement.full", "Years fully abated", "n", [0, 10, 1])}
+      ${num("city.abatement.phase", "Years phasing out after that", "n", [0, 10, 1])}
+      ${num("city.abatement.rate", "Tax rate ($ per $1,000 of value)", "n", [3, 15, 0.01], "FY2027 residential median $5.12; commercial about $14.37.")}
+      ${num("city.abatement.disc", "Discount rate", "pct", [0.03, 0.12, 0.005])}
+      ${num("city.abatement.capture", "Share of the tax saving paid for in price or value", "pct", [0, 1, 0.05])}
+      <p class="drv" id="abVal"></p>
+    </details>
+    <details class="grp"><summary>PUD bonuses and Harvard Square limit<span class="chg"></span></summary>
+      ${chk("city.limits.pudOn", "Offer the PUD special-permit path", "Taller buildings on PUD and Alewife/MXR sites above a minimum size, with extra permitting time. Heights and site sizes are on the Overlays and PUDs tab.")}
+      ${chk("city.limits.hsqOn", "Apply the Harvard Square overlay height limit")}
+      ${num("city.limits.hsqCap", "Harvard Square limit, as of right (stories)", "n", [3, 10, 1], "60 ft; 5 stories is a GUESS at ~12 ft a floor.")}
+      ${chk("city.limits.hsqSP", "Allow the special permit to 80 ft")}
+      ${num("city.limits.hsqSPCap", "Harvard Square limit with special permit (stories)", "n", [3, 12, 1])}
+      ${num("city.limits.hsqSPMonths", "Extra permitting months for that special permit", "n", [0, 24, 1])}
+    </details>
+    <details class="grp"><summary>Central Square heights<span class="chg"></span></summary>
+      <p class="muted small">Used where a scenario has no Central Square upzoning. Compare the proposals on the Overlays and PUDs tab.</p>
+      ${chk("city.limits.csqOn", "Apply today's Central Square overlay height limit")}
+      ${num("city.limits.csqCap", "Today's limit, as of right (stories)", "n", [3, 10, 1], "55 ft, about 5 stories.")}
+      ${chk("city.limits.csqSP", "Allow the special permit to 80 ft")}
+      ${num("city.limits.csqSPCap", "Limit with special permit (stories)", "n", [3, 12, 1])}
+      ${num("city.limits.csqSPMonths", "Extra permitting months for that special permit", "n", [0, 24, 1])}
+      ${num("city.limits.csqCore", "Custom upzoning: core stories (commercial districts)", "n", [4, 30, 1])}
+      ${num("city.limits.csqEdge", "Custom upzoning: edge stories (residence districts)", "n", [4, 15, 1])}
+      ${num("city.limits.towerPrem", "Extra hard cost over 12 stories ($/gsf)", "usd", [0, 200, 5], "Optional, on top of the over-6-story premium. 0 = the over-6 premium covers towers.")}
+    </details>
+    <details class="grp"><summary>Which districts are “corridors”<span class="chg"></span></summary>${famChk("city.corridors", ["mas", "cam", "bus", "off", "ind", "resHi", "sd"])}</details>
+    <details class="grp"><summary>Where the CDD amendments apply<span class="chg"></span></summary>${famChk("city.cddFams", ["res1", "resHi"])}</details>
+    <details class="grp"><summary>Prices and costs<span class="chg"></span></summary>
+      ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}
+      ${num("g.hard", "Hard cost ($/gsf)", "usd", [250, 600, 5])}
+      ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5])}
+      ${num("city.hiHardPrem", "Extra hard cost over 6 stories ($/gsf)", "usd", [0, 250, 5])}
+      ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
+      ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
+      <p class="muted small">Other inputs (soft cost, financing, rents) use the C-1 model's defaults.</p>
+    </details>`;
+  markGroups();
+}
+function markGroups() {
+  for (const d of $$("#groups details.grp")) {
+    const n = $$(".ctrl.changed, .ctrlc.changed", d).length;
+    $(".chg", d).textContent = n ? `${n} changed` : "";
+  }
+  for (const c of $$(".ctrlc")) c.classList.toggle("changed", get(c.dataset.path) !== getD(c.dataset.path));
+}
+function bindControls() {
+  const g = $("#groups");
+  g.addEventListener("input", (ev) => {
+    const c = ev.target.closest(".ctrl, .ctrlc"); if (!c) return;
+    const path = c.dataset.path, unit = c.dataset.unit;
+    if (ev.target.type === "checkbox") set(path, ev.target.checked);
+    else if (ev.target.tagName === "SELECT") set(path, ev.target.value);
+    else {
+      let v = +ev.target.value; if (isNaN(v)) return;
+      if (ev.target.type === "number" && pct(unit)) v /= 100;
+      set(path, v);
+      const other = ev.target.type === "range" ? $("input[type=number]", c) : $("input[type=range]", c);
+      other.value = ev.target.type === "range" && pct(unit) ? +(v * 100).toFixed(2) : v;
+      c.classList.toggle("changed", v !== getD(path));
+    }
+    markGroups(); schedule();
+  });
+  g.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.dataset.fam) {
+      const list = get(t.dataset.list).filter((f) => f !== t.dataset.fam);
+      if (t.checked) list.push(t.dataset.fam);
+      set(t.dataset.list, list); schedule();
+    }
+  });
+  g.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".rs"); if (!b) return;
+    const c = b.closest(".ctrl"); set(c.dataset.path, getD(c.dataset.path));
+    buildControls(); schedule();
+  });
+  $("#resetAll").addEventListener("click", () => { const mk = st.mapK; st = clone(DEF); st.mapK = mk; buildControls(); renderRules(); recompute(); });
+}
+function syncDerived() {
+  const v = run.ctx.up - 1, a = st.city.abatement;
+  $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value (${a.full} yrs full + ${a.phase} phasing out at $${a.rate}/1,000)`;
+}
+
+// ------------------------------------------------------------------ header
+function segs() {
+  $("#tenSeg").innerHTML = [["condo", "Condos"], ["rental", "Rental"], ["best", "Best of either"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${st.g.tenure === v}" data-ten="${v}">${l}</button>`).join("");
+  $("#mapSeg").innerHTML = `<span class="seglab">Map and parcels:</span>` + SK.map((k) => `<button type="button" role="radio" aria-checked="${st.mapK === k}" data-mk="${k}">${esc(st.scen[k].short)}</button>`).join("");
+}
+function renderHeader() {
+  segs();
+  const b = run.t.base, s1 = run.t.s1, s2 = run.t.s2, e1 = run.exp.s1, e2 = run.exp.s2;
+  const better = e1.units >= e2.units ? "s1" : "s2";
+  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). Weighted by your odds, <b>${esc(st.scen[better].short)}</b> is worth more: <b>${fmt.signed(run.exp[better].units - b.units)} expected units</b> against ${fmt.signed(run.exp[better === "s1" ? "s2" : "s1"].units - b.units)} for the other.`;
+  const card = (k) => {
+    const t = run.t[k], e = run.exp[k], sc = st.scen[k];
+    const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
+    return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(sc.name)}</div>
+      <div class="v">${fmt.int(t.units)} <small>units</small></div>
+      <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
+      ${k !== "base" ? `<div class="s">Odds ${fmt.pct(sc.odds)} → expected <b>${fmt.int(e.units)}</b> units (${fmt.signed(e.units - b.units)})</div>` : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
+  };
+  $("#scards").innerHTML = SK.map(card).join("");
+}
+
+// ------------------------------------------------------------------ views
+const VIEWS = ["scenarios", "map", "districts", "overlays", "parcels", "rules", "method"];
+const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "scenarios"; };
+function renderView() {
+  const v = view();
+  for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
+  $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  ({ scenarios: renderScenarios, map: renderMap, districts: renderDistricts, overlays: renderOverlays, parcels: renderParcels, rules: () => {}, method: () => {} })[v]();
+}
+
+const famOf = (i) => st.rules[C.zones[C.zone[i]]]?.fam;
+function groupTotals(keyFn) {
+  const m = new Map();
+  for (let i = 0; i < C.n; i++) {
+    const keys = keyFn(i); if (keys == null) continue;
+    for (const key of [].concat(keys)) {
+      let r = m.get(key);
+      if (!r) m.set(key, (r = { parcels: 0, elig: 0, base: { v: 0, u: 0, iz: 0 }, s1: { v: 0, u: 0, iz: 0 }, s2: { v: 0, u: 0, iz: 0 }, gain1: 0, lost1: 0, gain2: 0, lost2: 0 }));
+      r.parcels++;
+      if (!run.ev.base.ok[i]) continue;
+      r.elig++;
+      for (const k of SK) { const e = run.ev[k]; if (e.viable[i]) { r[k].v++; r[k].u += e.units[i]; r[k].iz += e.izUnits[i]; } }
+      const s1 = CE.status(run.ev.base, run.ev.s1, i), s2 = CE.status(run.ev.base, run.ev.s2, i);
+      if (s1 === CE.ST.GAINED) r.gain1++; if (s1 === CE.ST.LOST) r.lost1++;
+      if (s2 === CE.ST.GAINED) r.gain2++; if (s2 === CE.ST.LOST) r.lost2++;
+    }
+  }
+  return m;
+}
+const ex = (r, k) => r.base.u + st.scen[k].odds * (r[k].u - r.base.u);
+const sgn = (v) => `<span class="${v < 0 ? "neg" : ""}">${fmt.signed(v)}</span>`;
+
+function renderScenarios() {
+  const t = run.t, e = run.exp;
+  $("#scNote").textContent = `${fmt.int(C.n)} parcels citywide; ${fmt.int(t.base.parcels)} are in a district that allows housing and in an included property class. Expected values weight each package by its odds${st.scen.s2.centralOdds < 1 ? `; Scenario 2 counts Central Square at ${fmt.pct(st.scen.s2.centralOdds)}` : ""}.`;
+  const rows = [
+    ["Viable parcels", "viable"], ["Units on viable parcels", "units"], ["Net new units (less existing units)", "netUnits"],
+    ["Inclusionary (affordable) units", "izUnits"], ["Projects over 4 stories", "tall"], ["Viable parcels getting the abatement", "abated"], ["Parcels built through a PUD special permit", "pud"], ["Units on those PUD parcels", "pudUnits"], ["Eligible parcels held down by an overlay height limit", "capped"], ["Gross sf built", "gsf"],
+  ];
+  const f = (m, v) => (m === "gsf" ? fmt.sf(v) : fmt.int(v));
+  $("#scTable").innerHTML = `<thead><tr><th></th>${SK.map((k) => `<th>${esc(st.scen[k].short)}</th>`).join("")}<th>Scenario 1 expected</th><th>Scenario 2 expected</th></tr></thead><tbody>
+    ${rows.map(([l, m]) => `<tr><td>${l}</td>${SK.map((k) => `<td>${f(m, t[k][m])}${k !== "base" ? ` <small>${m === "gsf" ? fmt.sf(t[k][m] - t.base[m]).replace(/^(?!−)/, "+") : sgn(t[k][m] - t.base[m])}</small>` : ""}</td>`).join("")}
+      <td>${["units", "izUnits", "viable"].includes(m) ? f(m, e.s1[m]) : "–"}</td><td>${["units", "izUnits", "viable"].includes(m) ? f(m, e.s2[m]) : "–"}</td></tr>`).join("")}
+    <tr><td>Odds</td><td>–</td><td>${fmt.pct(st.scen.s1.odds)}</td><td>${fmt.pct(st.scen.s2.odds)}</td><td></td><td></td></tr></tbody>`;
+
+  const fam = groupTotals(famOf);
+  const famRows = Object.keys(CE.FAMILIES).filter((k) => fam.has(k) && k !== "os").map((k) => [k, fam.get(k)]);
+  const max = Math.max(1, ...famRows.flatMap(([, r]) => SK.map((k) => r[k].u)));
+  $("#famBars").innerHTML = `<div class="legend">${SK.map((k) => `<span><i style="background:${SCOL[k]}"></i>${esc(st.scen[k].short)}</span>`).join("")}</div>` +
+    famRows.map(([k, r]) => `<div class="fbar"><div class="fl">${esc(CE.FAMILIES[k])}</div><div class="fbs">${SK.map((s) => `<div class="fb"><i style="width:${(100 * r[s].u) / max}%;background:${SCOL[s]}"></i><b>${fmt.int(r[s].u)}</b></div>`).join("")}</div></div>`).join("");
+  $("#famTable").innerHTML = `<thead><tr><th>District group</th><th>Eligible parcels</th><th>Baseline units</th><th>Scenario 1 Δ units</th><th>gained / lost</th><th>Scenario 2 Δ units</th><th>gained / lost</th></tr></thead><tbody>
+    ${famRows.map(([k, r]) => `<tr><td>${esc(CE.FAMILIES[k])}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${sgn(r.s1.u - r.base.u)}</td><td>${fmt.int(r.gain1)} / ${fmt.int(r.lost1)}</td><td>${sgn(r.s2.u - r.base.u)}</td><td>${fmt.int(r.gain2)} / ${fmt.int(r.lost2)}</td></tr>`).join("")}</tbody>`;
+
+  const desc = (k) => {
+    const s = st.scen[k], w = ABATE_WHERE.find((x) => x[0] === s.abate)[1], who = ABATE_WHO.find((x) => x[0] === s.abateWho)[1];
+    return [
+      `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
+      s.cdd ? `CDD setback amendments in ${st.city.cddFams.map((f) => CE.FAMILIES[f]).join(", ")}${s.izExempt ? ", with inclusionary projects exempt" : ""}` : "Today's setbacks",
+      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), worth ${fmt.pct(run.ctx.up - 1, 1)} of value`,
+      s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",
+      s.side33 ? "Side setbacks 3 + 3 ft" : null,
+      s.csq && s.csq !== "none" ? `Central Square upzoning: ${CE.CSQ_OPTIONS[s.csq].label}` : null,
+      k === "s2" ? (s.central ? `Includes Central Square (expected value counts it at ${fmt.pct(s.centralOdds)})` : "Leaves Central Square at baseline") : null,
+    ].filter(Boolean);
+  };
+  $("#pkgList").innerHTML = SK.map((k) => `<div class="pk" style="--sc:${SCOL[k]}"><h4>${esc(st.scen[k].name)}</h4><ul>${desc(k).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
+    `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 keeps the CDD amendments on, since they are the current proposal; untick to see it without them. You gave no odds for Scenario 2, so it starts at 50%.</p>`;
+}
+
+function renderDistricts() {
+  const m = groupTotals((i) => C.zones[C.zone[i]]);
+  const rows = [...m.entries()].sort((a, b) => b[1].base.u - a[1].base.u || b[1].parcels - a[1].parcels);
+  $("#zTable").innerHTML = `<thead><tr><th>District</th><th>Group</th><th>Parcels</th><th>Eligible</th><th>Stories (no IZ / IZ)</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th><th>S1 expected</th><th>S2 expected</th><th>S1 IZ units</th></tr></thead><tbody>
+    ${rows.map(([z, r]) => { const R = st.rules[z] || {}; return `<tr><td>${esc(z)}</td><td>${esc((CE.FAMILIES[R.fam] || "").replace(/ \(.*\)/, ""))}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${R.res ? `${R.lo} / ${R.hi}` : "no housing"}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td><td>${fmt.int(ex(r, "s1"))}</td><td>${fmt.int(ex(r, "s2"))}</td><td>${fmt.int(r.s1.iz)}</td></tr>`; }).join("")}</tbody>`;
+}
+function renderOverlays() {
+  const tbl = (m) => {
+    const rows = [...m.entries()].sort((a, b) => b[1].parcels - a[1].parcels);
+    return `<thead><tr><th>Name</th><th>Parcels</th><th>Eligible</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th><th>S1 expected</th><th>S2 expected</th></tr></thead><tbody>
+      ${rows.map(([z, r]) => `<tr><td>${esc(z)}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td><td>${fmt.int(ex(r, "s1"))}</td><td>${fmt.int(ex(r, "s2"))}</td></tr>`).join("")}</tbody>`;
+  };
+  $("#oTable").innerHTML = tbl(groupTotals((i) => (C.ov[i].length ? C.ov[i].map((j) => C.overlays[j]) : null)));
+  $("#pTable2").innerHTML = tbl(groupTotals((i) => (C.pud[i] && C.puds[C.pud[i]] ? C.puds[C.pud[i]] : null)));
+  renderPudRules();
+  renderCentral();
+  const L = st.city.limits, hs = C.overlays.indexOf(CE.HARVARD);
+  let n = 0, cap = 0, v = {};
+  for (const k of SK) v[k] = 0;
+  for (let i = 0; i < C.n; i++) if (C.ov[i].includes(hs)) { n++; if (run.ev.base.capped[i]) cap++; for (const k of SK) if (run.ev[k].viable[i]) v[k] += run.ev[k].units[i]; }
+  $("#hsqNote").innerHTML = L.hsqOn ? `The limit is <b>${L.hsqSP ? L.hsqSPCap : L.hsqCap} stories</b>${L.hsqSP ? ` (special permit, +${L.hsqSPMonths} months)` : " (as of right)"} on ${fmt.int(n)} parcels in the overlay; it holds down ${fmt.int(cap)} eligible parcels whose district would allow more. Units in the overlay: ${SK.map((k) => `${esc(st.scen[k].short)} ${fmt.int(v[k])}`).join(" · ")}.` : `The Harvard Square limit is off: parcels in the overlay (${fmt.int(n)}) follow their district heights.`;
+}
+function renderCentral() {
+  const ci = C.overlays.indexOf(CE.CENTRAL), only = new Uint8Array(C.n);
+  let n = 0;
+  for (let i = 0; i < C.n; i++) if (C.ov[i].includes(ci)) { only[i] = 1; n++; }
+  const k0 = st.scen.s2;
+  const city0 = clone(st.city); city0.limits.towerPrem = (st.city.limits.towerPrem || 0) + 50;
+  const ctx0 = CE.makeCtx(C, params(), city0, st.rules, st.scen, st.include);
+  const tp = st.city.limits.towerPrem;
+  const rows = Object.entries(CE.CSQ_OPTIONS).map(([key, o]) => {
+    const ev = CE.evalCity(C, run.ctx, { ...k0, central: true, csq: key }, only);
+    const t = CE.totals(C, ev, (i) => only[i]);
+    const t0 = CE.totals(C, CE.evalCity(C, ctx0, { ...k0, central: true, csq: key }, only), (i) => only[i]);
+    let tallest = 0; for (let i = 0; i < C.n; i++) if (only[i] && ev.viable[i]) tallest = Math.max(tallest, ev.stories[i]);
+    const core = key === "custom" ? st.city.limits.csqCore : o.core, edge = key === "custom" ? st.city.limits.csqEdge : o.edge;
+    return { key, o, t, t0, tallest, h: key === "none" ? `${st.city.limits.csqSP ? st.city.limits.csqSPCap : st.city.limits.csqCap} (today)` : `${core} / ${edge}` };
+  });
+  const b = rows[0].t;
+  $("#csqNote").innerHTML = `${fmt.int(n)} parcels lie in the Central Square overlay. Each row runs them under Scenario 2's other settings (${fmt.pct(k0.iz)} inclusionary, ${k0.abate === "none" ? "no abatement" : "abatement " + k0.abate}). Scenario 2 now uses <b>${esc(CE.CSQ_OPTIONS[k0.csq || "none"].label)}</b>. Each parcel builds at whatever height up to the limit pays best. Hard cost carries +$${st.city.midHardPrem}/gsf at 5–6 stories and +$${st.city.hiHardPrem}/gsf above 6${tp ? `, plus $${tp} above 12` : ""}; the last column shows how much rides on tower costs.`;
+  const b0 = rows[0].t0;
+  $("#csqTable").innerHTML = `<thead><tr><th>Option</th><th>Stories allowed, core / edge</th><th>Viable parcels</th><th>Units</th><th>vs today</th><th>Inclusionary units</th><th>Tallest that pencils</th><th>Units if 13+ story towers cost $50/gsf more</th><th>Source</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr class="${r.key === (k0.csq || "none") ? "act" : ""}"><td>${esc(r.o.label)}</td><td>${r.h}</td><td>${fmt.int(r.t.viable)}</td><td>${fmt.int(r.t.units)}</td><td>${r.key === "none" ? "–" : sgn(r.t.units - b.units)}</td><td>${fmt.int(r.t.izUnits)}</td><td>${r.tallest || "–"}</td><td>${fmt.int(r.t0.units)} ${r.key === "none" ? "" : `<small>${sgn(r.t0.units - b0.units)}</small>`}</td><td class="small ${/GUESS/.test(r.o.src) ? "guess" : ""}">${esc(r.o.src)}</td></tr>`).join("")}</tbody>`;
+}
+function renderPudRules() {
+  const used = new Map();
+  for (let i = 0; i < C.n; i++) if (C.pud[i]) for (const nm of C.puds[C.pud[i]].split("/")) {
+    const u = used.get(nm) || { n: 0, big: 0, via: [0, 0, 0] }; u.n++;
+    if (st.city.puds[nm] && C.area[i] >= st.city.puds[nm].min) u.big++;
+    SK.forEach((k, j) => { if (run.ev[k].pud[i]) u.via[j]++; });
+    used.set(nm, u);
+  }
+  const names = Object.keys(st.city.puds).filter((k) => used.has(k)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  const n = (k, f, step = 1) => `<input type="number" id="u-${k}-${f}" data-u="${k}" data-f="${f}" step="${step}" value="${st.city.puds[k][f]}" aria-label="${esc(k)} ${f}">`;
+  $("#uTable").innerHTML = `<thead><tr><th>PUD</th><th>On</th><th>Parcels</th><th>Parcels at least the site size</th><th>Stories by special permit</th><th>Minimum site (sf)</th><th>Extra permitting months</th><th>Built via PUD (base / S1 / S2)</th><th>Source</th></tr></thead><tbody>
+    ${names.map((k) => { const u = used.get(k), r = st.city.puds[k]; return `<tr><td>${esc(k)}</td><td><input type="checkbox" id="u-${k}-on" data-u="${k}" data-f="on" ${r.on ? "checked" : ""} aria-label="${esc(k)} on"></td><td>${fmt.int(u.n)}</td><td>${fmt.int(u.big)}</td><td>${n(k, "hi")}</td><td>${n(k, "min", 5000)}</td><td>${n(k, "months")}</td><td>${u.via.join(" / ")}</td><td class="small ${/GUESS/.test(r.src) ? "guess" : ""}">${esc(r.src)}</td></tr>`; }).join("")}</tbody>`;
+}
+
+// ------------------------------------------------------------------ map
+let mapPts = null, mapScale = null;
+const colOf = (() => { const cache = {}; return (c) => { if (cache[c]) return cache[c]; const p = document.createElement("i"); p.style.color = c; document.body.append(p); const v = getComputedStyle(p).color; p.remove(); return (cache[c] = v); }; })();
+function stat(i) {
+  if (st.mapK === "base") return run.ev.base.ok[i] ? (run.ev.base.viable[i] ? 1 : 4) : 0;
+  return CE.status(run.ev.base, run.ev[st.mapK], i);
+}
+function renderMap() {
+  $("#mapTitle").textContent = st.mapK === "base" ? "Where redevelopment pencils today" : `Where ${st.scen[st.mapK].short} wins and loses parcels against the baseline`;
+  const counts = [0, 0, 0, 0, 0];
+  for (let i = 0; i < C.n; i++) counts[stat(i)]++;
+  const legend = st.mapK === "base" ? [[1, "Viable"], [4, "Not viable"], [0, "Excluded or no housing"]] : [[1, STATUS_LABEL[1]], [2, STATUS_LABEL[2]], [3, STATUS_LABEL[3]], [4, STATUS_LABEL[4]], [0, STATUS_LABEL[0]]];
+  $("#mapLegend").innerHTML = legend.map(([k, l]) => `<label><input type="checkbox" data-ms="${k}" ${ui.mapShow[k] ? "checked" : ""}><i style="background:${STATUS_COLORS[k]}"></i>${l} · ${fmt.int(counts[k])}</label>`).join("") +
+    (ui.zones ? `<span class="zkey">${Object.entries(CE.FAMILIES).map(([f, l]) => `<span><i style="background:${FAM_COL[f]}"></i>${esc(l.replace(/ \(.*\)/, ""))}</span>`).join("")}</span>` : "");
+  const cv = $("#map"), W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!mapScale) {
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+    for (let i = 0; i < C.n; i++) if (C.lat[i]) { la0 = Math.min(la0, C.lat[i]); la1 = Math.max(la1, C.lat[i]); lo0 = Math.min(lo0, C.lon[i]); lo1 = Math.max(lo1, C.lon[i]); }
+    mapScale = { la0, la1, lo0, lo1, k: Math.cos(((la0 + la1) / 2) * Math.PI / 180) };
+  }
+  const m = mapScale, pad = 14;
+  const s = Math.min((W - 2 * pad) / ((m.lo1 - m.lo0) * m.k), (H - 2 * pad) / (m.la1 - m.la0));
+  const ox = (W - (m.lo1 - m.lo0) * m.k * s) / 2, oy = (H - (m.la1 - m.la0) * s) / 2;
+  const X = (lon) => ox + (lon - m.lo0) * m.k * s, Y = (lat) => H - oy - (lat - m.la0) * s;
+  const poly = (rings) => { ctx.beginPath(); for (const r of rings) r.forEach(([x, y], j) => (j ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); };
+  if (ui.zones) {
+    ctx.globalAlpha = 0.45;
+    for (const z of SH.zones) { const f = st.rules[z.z]?.fam; ctx.fillStyle = FAM_COL[f] || "#ccc"; poly(z.r); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  const order = [0, 4, 1, 3, 2];
+  for (const k of order) {
+    if (!ui.mapShow[k]) continue;
+    ctx.fillStyle = colOf(STATUS_COLORS[k]);
+    for (let i = 0; i < C.n; i++) {
+      if (stat(i) !== k || !C.lat[i]) continue;
+      ctx.beginPath(); ctx.arc(X(C.lon[i]), Y(C.lat[i]), k === 2 || k === 3 ? 2.6 : 1.7, 0, 7); ctx.fill();
+    }
+  }
+  if (ui.central) {
+    ctx.strokeStyle = colOf("var(--ink)"); ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
+    for (const o of SH.overlays) if (o.n === CE.CENTRAL) { poly(o.r); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+  mapPts = new Float32Array(C.n * 2);
+  for (let i = 0; i < C.n; i++) { mapPts[2 * i] = C.lat[i] ? X(C.lon[i]) : -999; mapPts[2 * i + 1] = C.lat[i] ? Y(C.lat[i]) : -999; }
+}
+function nearest(x, y) {
+  let best = -1, bd = 64;
+  for (let i = 0; i < C.n; i++) {
+    if (!ui.mapShow[stat(i)]) continue;
+    const dx = mapPts[2 * i] - x, dy = mapPts[2 * i + 1] - y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function bindMap() {
+  const cv = $("#map"), tip = $("#mapTip");
+  cv.addEventListener("pointermove", (ev) => {
+    if (!mapPts) return;
+    const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, i = nearest(x, y);
+    if (i < 0) { tip.style.display = "none"; return; }
+    tip.innerHTML = `<div class="th">${esc(C.addr[i] || C.id[i])}</div>${esc(C.zones[C.zone[i]])} · ${fmt.int(C.area[i])} sf · ${STATUS_LABEL[stat(i)]}`;
+    tip.style.display = "block";
+    tip.style.left = Math.min(x + 12, cv.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = y + 12 + "px";
+  });
+  cv.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+  cv.addEventListener("click", (ev) => { const r = cv.getBoundingClientRect(), i = nearest(ev.clientX - r.left, ev.clientY - r.top); if (i >= 0) $("#mapDetail").innerHTML = detail(i); });
+  $("#mapLegend").addEventListener("change", (ev) => { const k = ev.target.dataset.ms; if (k != null) { ui.mapShow[k] = ev.target.checked; renderMap(); } });
+  $("#mapZones").addEventListener("change", (ev) => { ui.zones = ev.target.checked; renderMap(); });
+  $("#mapCentral").addEventListener("change", (ev) => { ui.central = ev.target.checked; renderMap(); });
+  const mapRO = new ResizeObserver(() => { if (view() === "map" && run) renderMap(); });
+  mapRO.observe(cv);
+}
+
+// ------------------------------------------------------------------ parcels
+function detail(i) {
+  const z = C.zones[C.zone[i]], R = st.rules[z] || {};
+  const ov = C.ov[i].map((j) => C.overlays[j]), pud = C.puds[C.pud[i]];
+  const cell = (k) => { const e = run.ev[k]; if (!e.ok[i]) return "<td>–</td><td>–</td><td>–</td>"; return `<td>${e.viable[i] ? `<b>Viable</b>: ${fmt.int(e.units[i])} units, ${e.stories[i]} stories${e.izUnits[i] ? `, ${fmt.int(e.izUnits[i])} IZ` : ""}${e.pud[i] ? ", via PUD special permit" : ""}` : "Not viable"}${e.capped[i] ? " · held to an overlay height limit" : ""}${e.upz[i] ? " · Central Square upzoning" : ""}</td><td>${fmt.usd(e.profit[i])}</td><td>${fmt.pct(e.poc[i], 1)}</td>`; };
+  return `<div class="detail"><div class="hd"><h3>${esc(C.addr[i] || "(no address)")}</h3><span class="muted small">GIS ID ${esc(C.id[i])}</span></div>
+    <p class="small">${esc(z)} (${esc(CE.FAMILIES[R.fam] || "")}${C.zshare[i] < 0.95 ? `, ${fmt.pct(C.zshare[i])} of the lot; split-zoned` : ""})${ov.length ? ` · overlays: ${ov.map(esc).join(", ")}` : ""}${pud ? ` · ${esc(pud)}` : ""}<br>
+    ${esc(C.classes[C.cls[i]])} · lot ${fmt.int(C.area[i])} sf (${C.w[i]} × ${C.d[i]} ft) · assessed ${fmt.usd(C.av[i])} · ${fmt.int(C.units0[i])} existing units${C.yr[i] ? ` · built ${C.yr[i]}` : ""}</p>
+    <div class="scroll"><table class="data mini"><thead><tr><th>Scenario</th><th>Result</th><th>Profit</th><th>Profit on cost</th></tr></thead><tbody>${SK.map((k) => `<tr><td>${esc(st.scen[k].short)}</td>${cell(k)}</tr>`).join("")}</tbody></table></div></div>`;
+}
+const PER = 50;
+function filtered() {
+  const q = ui.q.trim().toLowerCase(), zi = ui.zone === "" ? -1 : +ui.zone, s = ui.status === "" ? -1 : +ui.status;
+  const out = [];
+  for (let i = 0; i < C.n; i++) {
+    if (zi >= 0 && C.zone[i] !== zi) continue;
+    if (s >= 0 && stat(i) !== s) continue;
+    if (q && !(C.addr[i].toLowerCase().includes(q) || C.id[i].toLowerCase().includes(q))) continue;
+    out.push(i);
+  }
+  return out;
+}
+function renderParcels() {
+  if (!$("#pZone").options.length) {
+    $("#pZone").innerHTML = `<option value="">All districts</option>` + C.zones.map((z, j) => `<option value="${j}">${esc(z)}</option>`).join("");
+  }
+  $("#pStatus").innerHTML = `<option value="">Any status (${esc(st.scen[st.mapK].short)})</option>` + STATUS_LABEL.map((l, j) => `<option value="${j}" ${ui.status === String(j) ? "selected" : ""}>${l}</option>`).join("");
+  const rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / PER));
+  ui.page = Math.min(ui.page, pages - 1);
+  $("#pCount").textContent = `${fmt.int(rows.length)} parcels`;
+  const u = (k, i) => (run.ev[k].ok[i] ? (run.ev[k].viable[i] ? fmt.int(run.ev[k].units[i]) : "no") : "–");
+  $("#pTable").innerHTML = `<thead><tr><th>Address</th><th>GIS ID</th><th>District</th><th>Lot sf</th><th>Class</th><th>Baseline units</th><th>S1 units</th><th>S2 units</th></tr></thead><tbody>
+    ${rows.slice(ui.page * PER, ui.page * PER + PER).map((i) => `<tr data-i="${i}" class="${i === ui.sel ? "act" : ""}"><td>${esc(C.addr[i] || "–")}</td><td>${esc(C.id[i])}</td><td>${esc(C.zones[C.zone[i]])}</td><td>${fmt.int(C.area[i])}</td><td>${esc(C.classes[C.cls[i]])}</td><td>${u("base", i)}</td><td>${u("s1", i)}</td><td>${u("s2", i)}</td></tr>`).join("")}</tbody>`;
+  $("#pPage").textContent = `Page ${ui.page + 1} of ${pages}`;
+  $("#pPrev").disabled = ui.page === 0; $("#pNext").disabled = ui.page >= pages - 1;
+}
+function bindParcels() {
+  $("#pSearch").addEventListener("input", (e) => { ui.q = e.target.value; ui.page = 0; renderParcels(); });
+  $("#pZone").addEventListener("change", (e) => { ui.zone = e.target.value; ui.page = 0; renderParcels(); });
+  $("#pStatus").addEventListener("change", (e) => { ui.status = e.target.value; ui.page = 0; renderParcels(); });
+  $("#pPrev").addEventListener("click", () => { ui.page--; renderParcels(); });
+  $("#pNext").addEventListener("click", () => { ui.page++; renderParcels(); });
+  $("#pTable").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-i]"); if (tr) { ui.sel = +tr.dataset.i; $("#pDetail").innerHTML = detail(ui.sel); renderParcels(); } });
+  $("#pCopy").addEventListener("click", async () => {
+    const rows = filtered(), q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+    const lines = ["gisid,address,district,lot_sf,class,assessed,existing_units," + SK.map((k) => `${k}_viable,${k}_units,${k}_iz_units`).join(",")];
+    for (const i of rows) lines.push([q(C.id[i]), q(C.addr[i]), q(C.zones[C.zone[i]]), C.area[i], q(C.classes[C.cls[i]]), C.av[i], C.units0[i], ...SK.flatMap((k) => [run.ev[k].viable[i], run.ev[k].units[i], Math.round(run.ev[k].izUnits[i] * 10) / 10])].join(","));
+    try { await navigator.clipboard.writeText(lines.join("\n")); $("#pCopy").textContent = `Copied ${fmt.int(rows.length)} rows`; } catch (e) { $("#pCopy").textContent = "Copy blocked by the browser"; }
+    setTimeout(() => ($("#pCopy").textContent = "Copy as CSV"), 2500);
+  });
+  addEventListener("claude:export", (e) => e.detail?.setRows?.("#pTable", filtered().map((i) => ({ Address: C.addr[i], "GIS ID": C.id[i], District: C.zones[C.zone[i]], "Lot sf": C.area[i], Class: C.classes[C.cls[i]], "Baseline units": run.ev.base.units[i], "S1 units": run.ev.s1.units[i], "S2 units": run.ev.s2.units[i] }))));
+}
+
+// ------------------------------------------------------------------ rules editor
+function renderRules() {
+  const zs = Object.keys(st.rules).filter((z) => C.zones.includes(z)).sort((a, b) => Object.keys(CE.FAMILIES).indexOf(st.rules[a].fam) - Object.keys(CE.FAMILIES).indexOf(st.rules[b].fam) || a.localeCompare(b, "en", { numeric: true }));
+  const n = (z, k, step = 1) => `<input type="number" id="r-${z}-${k}" data-z="${z}" data-k="${k}" step="${step}" value="${st.rules[z][k]}" aria-label="${esc(z)} ${k}">`;
+  $("#rTable").innerHTML = `<thead><tr><th>District</th><th>Group</th><th>Housing allowed</th><th>Stories, no IZ</th><th>Stories, with IZ</th><th>Min lot for IZ option (sf)</th><th>Envelope</th><th>Source</th></tr></thead><tbody>
+    ${zs.map((z) => { const r = st.rules[z]; return `<tr><td>${esc(z)}</td><td>${esc(CE.FAMILIES[r.fam].replace(/ \(.*\)/, ""))}</td><td><input type="checkbox" id="r-${z}-res" data-z="${z}" data-k="res" ${r.res ? "checked" : ""} aria-label="${esc(z)} housing allowed"></td><td>${n(z, "lo")}</td><td>${n(z, "hi")}</td><td>${n(z, "minLot", 500)}</td>
+      <td><select id="r-${z}-env" data-z="${z}" data-k="env" aria-label="${esc(z)} envelope"><option value="res" ${r.env === "res" ? "selected" : ""}>Residence setbacks</option><option value="com" ${r.env === "com" ? "selected" : ""}>Commercial</option></select></td>
+      <td class="small ${/GUESS/.test(r.src) ? "guess" : ""}">${esc(r.src)}</td></tr>`; }).join("")}</tbody>`;
+  $("#clsList").innerHTML = C.classes.map((c, j) => `<label><input type="checkbox" data-cls="${esc(c)}" ${st.include[c] ? "checked" : ""}> ${esc(c)}</label>`).join("");
+}
+function bindRules() {
+  $("#rTable").addEventListener("change", (e) => {
+    const t = e.target, z = t.dataset.z, k = t.dataset.k; if (!z) return;
+    st.rules[z][k] = t.type === "checkbox" ? t.checked : t.tagName === "SELECT" ? t.value : +t.value;
+    schedule();
+  });
+  $("#uTable").addEventListener("change", (e) => {
+    const t = e.target, k = t.dataset.u, f = t.dataset.f; if (!k) return;
+    st.city.puds[k][f] = t.type === "checkbox" ? t.checked : +t.value; schedule();
+  });
+  $("#clsList").addEventListener("change", (e) => { const c = e.target.dataset.cls; if (c != null) { st.include[c] = e.target.checked; schedule(); } });
+}
+
+// ------------------------------------------------------------------ boot
+function initResizer() {
+  const app = $(".app"), bar = $("#ctlResizer"), KEY = "c1-ctl-w2", MIN = 220, DEFW = 390;
+  const setW = (w) => { w = Math.round(Math.max(MIN, Math.min(w, Math.min(720, innerWidth * 0.6)))); app.style.setProperty("--ctlw", w + "px"); return w; };
+  let w = +localStorage.getItem(KEY) || DEFW; setW(w);
+  bar.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault(); bar.setPointerCapture(ev.pointerId); document.body.classList.add("resizing");
+    const x0 = ev.clientX, w0 = $("#ctl").getBoundingClientRect().width;
+    const move = (e) => setW(w0 + e.clientX - x0);
+    const up = (e) => { bar.releasePointerCapture(e.pointerId); document.body.classList.remove("resizing"); w = setW(w0 + e.clientX - x0); try { localStorage.setItem(KEY, w); } catch (er) {} bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+    bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+  });
+  bar.addEventListener("dblclick", () => setW(DEFW));
+}
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " " + r.status); return r.json(); }
+async function boot() {
+  try {
+    const [raw, d, sh] = await Promise.all([getJSON("data/city.json"), getJSON("data/defaults.json"), getJSON("data/shapes.json")]);
+    C = CE.prepareCity(raw); D = d; SH = sh;
+  } catch (e) { $("#finding").textContent = "Could not load the parcel data: " + e.message; return; }
+  load();
+  buildControls(); bindControls(); renderRules(); bindRules(); bindMap(); bindParcels(); initResizer();
+  $("#tenSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-ten]"); if (b) { st.g.tenure = b.dataset.ten; recompute(); } });
+  $("#mapSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-mk]"); if (b) { st.mapK = b.dataset.mk; save(); segs(); renderView(); } });
+  addEventListener("hashchange", renderView);
+  const ts = $("#themeSel");
+  try { ts.value = localStorage.getItem("c1-theme") || "auto"; } catch (e) {}
+  ts.addEventListener("change", () => { const v = ts.value; if (v === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v; try { localStorage.setItem("c1-theme", v); } catch (e) {} mapScale = mapScale; if (view() === "map") renderMap(); });
+  recompute();
+}
+boot();

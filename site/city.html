@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Citywide zoning scenarios</title>
+<meta name="claude:search" content="A citywide model of housing redevelopment potential on every Cambridge, MA parcel, across all zoning districts with overlays and planned unit developments. Compare a baseline of today's zoning with two policy packages (inclusionary share, tax abatements, setback amendments, minimum lot size, Central Square) and see viable parcels, units, affordable units and odds-weighted expected units by district, on a map and in a parcel table. A zoning scenario planner and policy sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/city.css">
+<script>try{if(window.self!==window.top)document.documentElement.classList.add("framed")}catch(e){document.documentElement.classList.add("framed")}</script>
+<script>try{var t=localStorage.getItem("c1-theme");if(t&&t!=="auto")document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top band">
+  <div class="wrap">
+    <nav class="seg pagenav" aria-label="Model"><a href="index.html">C-1 model</a><a href="city.html" aria-current="page">Citywide: all districts</a></nav>
+    <div class="titlerow">
+      <h1>Cambridge citywide zoning scenarios</h1>
+      <div class="segs"><div class="seg" id="tenSeg" role="radiogroup" aria-label="Building type"></div>
+      <div class="seg" id="mapSeg" role="radiogroup" aria-label="Scenario shown on the map and parcel table"></div></div>
+    </div>
+    <p class="finding" id="finding">Loading every Cambridge parcel…</p>
+    <div class="scards" id="scards"></div>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="ctl" id="ctl" aria-label="Scenario inputs">
+    <div class="ctlhead">
+      <h2>Scenario inputs</h2>
+      <div class="btns"><button id="resetAll" type="button">Reset all</button></div>
+    </div>
+    <div id="groups"></div>
+    <div class="themebar"><label for="themeSel">Theme</label>
+      <select id="themeSel">
+        <option value="auto">System (light or dark)</option>
+        <option value="light">Light</option>
+        <option value="paper">Light · paper</option>
+        <option value="slate">Light · slate</option>
+        <option value="contrast">Light · high contrast</option>
+        <option value="cambridge">City of Cambridge</option>
+        <option value="dark">Dark</option>
+      </select></div>
+  </aside>
+  <div class="resizer" id="ctlResizer" role="separator" aria-orientation="vertical" aria-label="Resize inputs panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
+
+  <main class="main">
+    <nav class="tabs" id="tabs" aria-label="Views">
+      <a href="#scenarios">Scenarios</a><a href="#map">Map</a><a href="#districts">Districts</a><a href="#overlays">Overlays and PUDs</a><a href="#parcels">Parcels</a><a href="#rules">District rules</a><a href="#method">Method</a>
+    </nav>
+
+    <section id="v-scenarios" class="view">
+      <h2 class="vh">Baseline and the two packages</h2>
+      <p class="muted small" id="scNote"></p>
+      <div class="scroll"><table class="data" id="scTable"></table></div>
+      <h3>Units on viable parcels, by district group</h3>
+      <div id="famBars"></div>
+      <h3>Where the change comes from</h3>
+      <div class="scroll"><table class="data" id="famTable"></table></div>
+      <h3>What each package changes</h3>
+      <div class="pkg" id="pkgList"></div>
+    </section>
+
+    <section id="v-map" class="view" hidden>
+      <h2 class="vh" id="mapTitle">Where parcels win and lose</h2>
+      <div class="maplegend" id="mapLegend"></div>
+      <div class="mapopts"><label class="chk"><input type="checkbox" id="mapZones" checked> Shade zoning districts</label>
+        <label class="chk"><input type="checkbox" id="mapCentral" checked> Outline Central Square</label></div>
+      <div class="mapwrap"><canvas id="map" aria-label="Map of Cambridge parcels by status"></canvas><div class="tip" id="mapTip"></div></div>
+      <p class="muted small">Each dot is a parcel at its assessor point, coloured by its status in the scenario picked in the header against the baseline. Tap a dot for its details.</p>
+      <div id="mapDetail"></div>
+    </section>
+
+    <section id="v-districts" class="view" hidden>
+      <h2 class="vh">Every zoning district</h2>
+      <p class="muted small">Units on viable parcels. “Expected” weights each package by its odds.</p>
+      <div class="scroll"><table class="data" id="zTable"></table></div>
+    </section>
+
+    <section id="v-overlays" class="view" hidden>
+      <h2 class="vh">Overlay districts and PUDs</h2>
+      <p class="muted small">A parcel counts in an overlay when more than half of it lies inside. Three overlays change the model: Central Square (today's 55 ft limit, or an upzoning option per scenario), Harvard Square (height limit) and the PUD / Alewife / MXR areas (special-permit path to more stories).</p>
+      <h3>Central Square upzoning proposals</h3>
+      <p class="small" id="csqNote"></p>
+      <div class="scroll"><table class="data" id="csqTable"></table></div>
+      <p class="muted small">No Central Square rezoning petition had been adopted as of December 2026; these are the options from the city's 2024 study and the public comment on it. Core = commercial-district parcels in the overlay (the Mass Ave and Main St business core), edge = residence-district parcels in the overlay. The Affordable Housing Overlay's 15 stories for 100% affordable buildings is not modeled, since the pro forma is market-rate. Hard cost carries the height premiums set in the sidebar (5–6 stories, above 6, and an optional extra above 12).</p>
+      <h3>PUD special-permit bonuses</h3>
+      <p class="muted small">On a parcel at least the minimum site size, the taller inclusionary option may go to the PUD's height, with extra permitting months carried in the financing. The model builds whichever pays better, the PUD path or the district's own rules. Sites are single parcels: assembling lots to reach the minimum isn't modeled. Edit any number; the model reruns.</p>
+      <div class="scroll"><table class="data" id="uTable"></table></div>
+      <h3>Harvard Square height limit</h3>
+      <p class="small" id="hsqNote"></p>
+      <h3>Overlay districts</h3>
+      <div class="scroll"><table class="data" id="oTable"></table></div>
+      <h3>Planned unit developments and Alewife overlays (zoning layer PUD field)</h3>
+      <div class="scroll"><table class="data" id="pTable2"></table></div>
+    </section>
+
+    <section id="v-parcels" class="view" hidden>
+      <h2 class="vh">Every parcel</h2>
+      <div class="pfilters">
+        <input id="pSearch" type="search" placeholder="Search address or GIS ID" aria-label="Search parcels">
+        <select id="pZone" aria-label="District filter"></select>
+        <select id="pStatus" aria-label="Status filter"></select>
+        <button id="pCopy" type="button">Copy as CSV</button>
+      </div>
+      <p class="muted small" id="pCount"></p>
+      <div class="scroll"><table class="data stack" id="pTable"></table></div>
+      <div class="pager"><button id="pPrev" type="button">Previous</button><span id="pPage"></span><button id="pNext" type="button">Next</button></div>
+      <div id="pDetail"></div>
+    </section>
+
+    <section id="v-rules" class="view" hidden>
+      <h2 class="vh">District rules used in the model</h2>
+      <p class="muted small">Edit any number; the model reruns. The no-inclusionary option is held under the 10-unit / 10,000 sf inclusionary trigger, so in every district it is a small building. Rows marked GUESS were not checked against the ordinance.</p>
+      <div class="scroll"><table class="data" id="rTable"></table></div>
+      <h3>Property classes included</h3>
+      <p class="muted small">Condominiums, tax-exempt, institutional, public, utility and deed-restricted affordable parcels are left out by default.</p>
+      <div class="classes" id="clsList"></div>
+    </section>
+
+    <section id="v-method" class="view" hidden>
+      <h2 class="vh">How the citywide model works</h2>
+      <div class="prose" id="methodProse">
+        <p>Each parcel runs through the same pro forma as the C-1 model (land at assessed value, hard and itemized soft cost, financing, a profit test of the greater of $600k or 5% of cost), with the sale prices, rents and cost inputs from that model. What changes by district is the height of the two options, the setback envelope and the minimum lot for the taller option.</p>
+        <h4>Parcels and districts</h4>
+        <ul>
+          <li><b>Parcels:</b> all 12,838 FY2027 assessor parcels (public rights of way, rail and water left out), joined to the FY2027 property database. Lot shape is a rectangle with the parcel's area and the length/width ratio of its minimum bounding rectangle, as in the C-1 model.</li>
+          <li><b>Zoning:</b> each parcel takes the district covering most of its area in the CDD zoning layer (last modified 10/5/2026). In that layer the former Residence A-1, A-2, B and C districts are all C-1, and Mass Ave (MAS) and Cambridge Street (CAM) corridor districts appear. Split-zoned parcels are noted in the parcel detail.</li>
+          <li><b>Overlays and PUDs:</b> from the CDD overlay layer and the PUD field of the zoning layer.</li>
+        </ul>
+        <h4>The two options on every parcel</h4>
+        <ul>
+          <li><b>No inclusionary:</b> up to the district's lower height, held under the inclusionary trigger (under 10 units and 10,000 gsf).</li>
+          <li><b>With inclusionary:</b> the district's full height at the scenario's inclusionary share, on lots at or above the district's minimum lot. Each option pays a hard-cost premium for its own height: +$25/gsf at 5 or 6 stories, +$100/gsf above 6 (editable; an optional extra above 12 starts at $0).</li>
+          <li><b>PUD special permit:</b> on parcels in a PUD, Alewife overlay (AOD) or Mixed Use Residential (MXR) area and at least that PUD's minimum site size, a second taller inclusionary option at the PUD's height, with the PUD's extra permitting months added to the financing timeline. The parcel builds whichever of the PUD path and the district's own rules pays better. Where two PUDs overlap (e.g. PUD-3/PUD-5), the taller applies. Porter Square's 18 stories come from Ordinance 2025-16; other PUD heights and all site sizes are GUESSES.</li>
+          <li><b>Harvard Square:</b> parcels in the Harvard Square overlay are held to 60 ft (taken as 5 stories), or with the special permit option 80 ft (7 stories) plus extra permitting months. The limit also caps any PUD path there. Stories-to-feet is a GUESS.</li>
+          <li><b>Central Square:</b> today's overlay limit is 55 ft as of right (taken as 5 stories), 80 ft by special permit. A scenario can instead adopt an upzoning option: the CDD October 2024 recommendation (18 stories in the core, 8 at the edges), the July 2024 high option (22 core), a resident counterproposal (12 core, 6 edge), or custom heights. Core is commercial-district parcels in the overlay, edge is residence-district parcels. Both packages use the CDD 2024 option (18 core / 8 edge); Scenario 2 counts Central Square as certain if the package passes (adjustable).</li>
+          <li><b>Envelope:</b> residence districts use the C-1 model's current setbacks (or the CDD proposal where a package adopts it); business, office, industry, corridor and special districts use a commercial envelope (no front or side setback, 10 ft rear, 90% coverage), a GUESS.</li>
+        </ul>
+        <h4>Tax abatement</h4>
+        <p>An abatement is valued as the present value of the property tax it removes, as a share of the building's value: tax rate × Σ (share abated in year t ÷ (1 + discount rate)<sup>t</sup>) × the share buyers or investors pay for. “3+3” is read as 3 years fully abated, then 3 years phasing out (75%, 50%, 25%). That share raises condo sale revenue, or stabilized rental value, on parcels where the abatement applies. The residential rate, $5.12 per $1,000, is the FY2027 median of tax ÷ assessed value on residential parcels without the residential exemption.</p>
+        <h4>Odds and expected units</h4>
+        <p>Expected = baseline + odds × (package − baseline). Scenario 2's Central Square part can carry its own odds (default 100%): with Central Square at that probability, without it otherwise.</p>
+        <h4>Not modeled</h4>
+        <p>FAR caps, PUD density (FAR) limits and design review, active-ground-floor retail revenue, parking, historic and conservation districts, overlay height limits other than Harvard Square, assemblage of lots, and the real inclusionary rule's reach into 4-story buildings over the trigger. District heights for C-1A to C-3B, business, office, industry and special districts are GUESSES pending the ordinance tables.</p>
+        <h4>Sources</h4>
+        <p>Cambridge GIS (cambridgegis_data repository): FY2027 parcels and property database, CDD zoning districts and overlay districts, zip codes. Ordinances 2025-16 (Massachusetts Avenue) and 2025-17 (Cambridge Street), and the February 2025 multifamily zoning, from search summaries; the ordinance text itself could not be read from this session.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script type="module" src="js/city-app.js"></script>
+</body>
+</html>

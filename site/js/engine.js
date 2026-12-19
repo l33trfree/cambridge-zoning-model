@@ -156,7 +156,7 @@ export function residualLand(rev, gsf, units, cp, g, hurdle = g.hurdle) {
 }
 
 /** Rental operating statement and stabilized value for one building. */
-export function rentalOption(b, lot, g, iz, cp) {
+export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const rentPsf = (lot.rent || 0) * 12 / g.rentUnitNsf; // $ per net sf per year, above grade
   const gprMkt = (b.nsfA + b.nsfB * (1 - g.bsmtRentDisc)) * rentPsf;
   const izLoss = gprMkt * iz * g.izRentDisc;
@@ -166,7 +166,7 @@ export function rentalOption(b, lot, g, iz, cp) {
   const opex = b.units * (g.opexUnit + g.reserveUnit);
   const noi = egi - opex;
   const value = noi / g.capRate;
-  const rev = value * (1 - g.rentSaleCost);
+  const rev = value * (1 - g.rentSaleCost) * up;
   const cost = totalCost(lot.land, b.gsf, b.units, cp);
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
@@ -195,7 +195,7 @@ export function additionOption(lot, s, g, fpLo, cp) {
   const units = INT(gsf * eff / g.unitNsf);
   if (units < 1) return { gsf, units: 0, eff, nsf: 0, rev: 0, cost: 0, profit: 0, poc: -1, viable: 0, exFp, out };
   const nsf = gsf * eff;
-  const rev = nsf * lot.pa * (1 - g.saleCost);
+  const rev = nsf * lot.pa * (1 - g.saleCost) * (lot.upLo || 1);
   const cost = gsf * (cp.at(units).kB + g.hard * (g.addHardPrem || 0));
   const poc = (rev - cost) / cost;
   return { gsf, units, eff, nsf, rev, cost, profit: rev - cost, poc, viable: poc >= reqPoc(cost, g) ? 1 : 0, exFp, out };
@@ -209,8 +209,11 @@ export function additionOption(lot, s, g, fpLo, cp) {
  */
 export function proForma(lot, s, g, opts = {}) {
   const fp = floorplate(lot.w, lot.d, lot.area, s);
+  // citywide view: the taller (inclusionary) option may use a different setback envelope (opts.sHi)
+  const fpH = opts.sHi ? floorplate(lot.w, lot.d, lot.area, opts.sHi) : fp;
+  const upLo = lot.upLo || 1, upHi = lot.upHi || 1; // tax-abatement value uplift on revenue (citywide view)
   const cp = opts.cp || costParams(g);
-  const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fp > 0;
+  const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fpH > 0;
 
   // ---- condo for sale (workbook logic)
   // Lower option has no inclusionary units, so (capLo) it is held under the inclusionary trigger.
@@ -219,18 +222,19 @@ export function proForma(lot, s, g, opts = {}) {
   const b4 = building(fp4, g.storiesLo, g.unitNsf, g, true, cap);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
   const cost4 = totalCost(lot.land, g4, units4, cp);
-  const mkt4 = fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb);
+  const mkt4 = fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb) * upLo;
   const rev4 = mkt4 * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
-  const b6 = building(fp, g.storiesHi, g.unitNsf, g, ok6);
+  const b6 = building(fpH, g.storiesHi, g.unitNsf, g, ok6);
   const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
-  const cost6 = totalCost(lot.land, g6, units6, cp);
-  const mkt6 = ok6 ? fp * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) : 0;
+  const cpH = opts.cpHi || cp; // citywide view: the taller option can carry its own height premium
+  const cost6 = totalCost(lot.land, g6, units6, cpH);
+  const mkt6 = ok6 ? fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) * upHi : 0;
 
   // ---- rental (same envelope, rental unit size)
   const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap);
-  const rb6 = building(fp, g.storiesHi, g.rentUnitNsf, g, ok6);
-  const r4 = rentalOption(rb4, lot, g, 0, cp);
+  const rb6 = building(fpH, g.storiesHi, g.rentUnitNsf, g, ok6);
+  const r4 = rentalOption(rb4, lot, g, 0, cp, upLo);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
 
   const add = additionOption(lot, s, g, fp, cp); // full setback envelope; the new floor area itself is held under the trigger
@@ -249,7 +253,7 @@ export function proForma(lot, s, g, opts = {}) {
       gsf: tall ? g6 : g4,
       nsf: (tall ? g6 : g4) * (tall ? e6 : e4),
       poc,
-      viable: fp > 0 && poc >= reqPoc(tall ? cost6 : cost4, g) ? 1 : 0,
+      viable: (tall ? fpH > 0 : fp > 0) && poc >= reqPoc(tall ? cost6 : cost4, g) ? 1 : 0,
       izShare: tall ? iz[k] : 0,
       profit: tall ? rev6 - cost6 : rev4 - cost4,
       cost: tall ? cost6 : cost4,
@@ -261,7 +265,7 @@ export function proForma(lot, s, g, opts = {}) {
       condo[k] = { ...condo[k], tall: false, stories: g.storiesLo, units: add.units, gsf: add.gsf, nsf: add.nsf, poc: add.poc,
         viable: 1, izShare: 0, profit: add.profit, cost: add.cost, rev: add.rev, add: 1 };
     }
-    const r6 = rentalOption(rb6, lot, g, iz[k], cp);
+    const r6 = rentalOption(rb6, lot, g, iz[k], cpH, upHi);
     const rtall = r6.poc > r4.poc;
     const rr = rtall ? r6 : r4, rbb = rtall ? rb6 : rb4;
     rental[k] = {
@@ -269,7 +273,7 @@ export function proForma(lot, s, g, opts = {}) {
       stories: rtall ? g.storiesHi : g.storiesLo,
       units: rbb.units, gsf: rbb.gsf, nsf: rbb.gsf * rbb.eff,
       poc: rr.poc, yoc: rr.yoc, noi: rr.noi, value: rr.value,
-      viable: fp > 0 && rr.pass ? 1 : 0,
+      viable: (rtall ? fpH > 0 : fp > 0) && rr.pass ? 1 : 0,
       izShare: rtall ? iz[k] : 0,
       profit: rr.profit, cost: rr.cost, rev: rr.rev,
     };
