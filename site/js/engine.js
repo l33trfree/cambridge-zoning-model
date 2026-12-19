@@ -125,6 +125,16 @@ export function costParams(g) {
   return { itemized: true, hard: g.hard, soft, rate, at };
 }
 /** Cost stack for one building (for display). */
+/** Extra hard cost per gsf for a building of this many stories: g.midHardPrem at 5-6 stories, g.hiHardPrem above 6. */
+export function heightPrem(g, stories) { return stories > 6 ? g.hiHardPrem || 0 : stories >= 5 ? g.midHardPrem || 0 : 0; }
+/** Cost parameters for a building of this height (hard cost plus its height premium). */
+export function costParamsAt(g, stories) { const x = heightPrem(g, stories); return x ? costParams({ ...g, hard: g.hard + x }) : costParams(g); }
+/** Cost parameters for the lower and the taller option. */
+export function heightCosts(g) {
+  const cp = costParamsAt(g, g.storiesLo);
+  return { cp, cpHi: heightPrem(g, g.storiesHi) === heightPrem(g, g.storiesLo) ? cp : costParamsAt(g, g.storiesHi) };
+}
+
 export function costStack(land, gsf, units, cp) {
   const hard = gsf * cp.hard, soft = gsf * cp.soft;
   if (!cp.itemized) return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null };
@@ -212,7 +222,7 @@ export function proForma(lot, s, g, opts = {}) {
   // citywide view: the taller (inclusionary) option may use a different setback envelope (opts.sHi)
   const fpH = opts.sHi ? floorplate(lot.w, lot.d, lot.area, opts.sHi) : fp;
   const upLo = lot.upLo || 1, upHi = lot.upHi || 1; // tax-abatement value uplift on revenue (citywide view)
-  const cp = opts.cp || costParams(g);
+  const cp = opts.cp || costParamsAt(g, g.storiesLo);
   const ok6 = (opts.force6 || lot.area >= g.lotThresh) && fpH > 0;
 
   // ---- condo for sale (workbook logic)
@@ -227,7 +237,8 @@ export function proForma(lot, s, g, opts = {}) {
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
   const b6 = building(fpH, g.storiesHi, g.unitNsf, g, ok6);
   const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
-  const cpH = opts.cpHi || cp; // citywide view: the taller option can carry its own height premium
+  // the taller option carries its own height premium (5-6 stories: g.midHardPrem; above 6: g.hiHardPrem)
+  const cpH = opts.cpHi || (heightPrem(g, g.storiesHi) === heightPrem(g, g.storiesLo) ? cp : costParamsAt(g, g.storiesHi));
   const cost6 = totalCost(lot.land, g6, units6, cpH);
   const mkt6 = ok6 ? fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) * upHi : 0;
 
@@ -282,7 +293,7 @@ export function proForma(lot, s, g, opts = {}) {
   }
   const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : condo;
   return {
-    fp, ok6, cp,
+    fp, ok6, cp, cpHi: cpH,
     lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
     hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
     rlo: { ...rb4, ...r4 }, rhi: { ...rb6 }, add,
@@ -325,9 +336,9 @@ export function evalScenario(P, p, s) {
     byT[t] = {};
     for (const k of CASES) byT[t][k] = { viable: new Uint8Array(n), units: new Int32Array(n), gsf: new Float64Array(n), rental: new Uint8Array(n) };
   }
-  const cp = costParams(p.globals);
+  const { cp, cpHi } = heightCosts(p.globals);
   for (let i = 0; i < n; i++) {
-    const r = proForma(lotOf(P, i, p), s, p.globals, { cp });
+    const r = proForma(lotOf(P, i, p), s, p.globals, { cp, cpHi });
     fp[i] = r.fp;
     for (const k of CASES) {
       const c = r.cases[k], o = out[k];

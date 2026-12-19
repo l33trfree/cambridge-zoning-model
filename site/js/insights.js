@@ -1,7 +1,7 @@
 // Key findings about the CDD proposal, computed live from the model with the current inputs.
 import {
   CASES, clone, compare, aggregate, includedMask, breakdown, lotBand, LOT_BANDS, buildableDims, quantile,
-  VARIABLES, goalSeek, proForma, underTriggerFp, STATUS, lotOf, costParams,
+  VARIABLES, goalSeek, proForma, underTriggerFp, STATUS, lotOf, costParams, heightCosts,
 } from "./engine.js";
 import { fmt, esc } from "./charts.js";
 import { breakEvenIZ } from "./ask.js";
@@ -125,12 +125,12 @@ export async function computeInsights(P, p, k, cmp, onStep = () => {}) {
   onStep("Measuring additions to existing buildings…");
   await yieldNow();
   const off = compare(P, { ...p, globals: { ...g, addOn: 0 } }).cases[k];
-  const cp = costParams(g);
+  const { cp, cpHi } = heightCosts(g);
   const addStats = (sc, kk) => {
     let better = 0, tear = 0; const sizes = [];
     for (let i = 0; i < P.n; i++) {
       if (!inc[i] || !(P.liv[i] > 0)) continue;
-      const r = proForma(lotOf(P, i, p), sc, g, { cp }), c = r.condo[kk];
+      const r = proForma(lotOf(P, i, p), sc, g, { cp, cpHi }), c = r.condo[kk];
       if (c.add) sizes.push(c.units);
       else if (c.viable) { tear++; if (r.add && r.add.viable && r.add.profit > c.profit) better++; }
     }

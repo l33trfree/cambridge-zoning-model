@@ -82,7 +82,8 @@ export function evalLot(lot, s, p, caseKey, force6) {
     : null;
   for (const o of [opt4, opt6]) if (o) {
     o.viable = r.fp > 0 && o.poc >= reqPoc(o.cost, p.globals);
-    o.rlv = residualLand(o.rev, o.gsf, o.units, r.cp, p.globals); // residual land value
+    o.cp = o === opt6 ? r.cpHi : r.cp; // the taller option carries its height premium
+    o.rlv = residualLand(o.rev, o.gsf, o.units, o.cp, p.globals); // residual land value
   }
   // rental options on the same envelope
   const g = p.globals, rr6 = r.rental[caseKey].r6;
@@ -90,7 +91,8 @@ export function evalLot(lot, s, p, caseKey, force6) {
   const ropt6 = r.rhi.gsf > 0 ? { stories: g.storiesHi, ...r.rhi, ...rr6, izUnits: Math.round(r.rhi.units * iz) } : null;
   for (const o of [ropt4, ropt6]) if (o) {
     o.viable = r.fp > 0 && o.pass;
-    o.rlv = residualLand(o.rev, o.gsf, o.units, r.cp, g, g.rentHurdle);
+    o.cp = o === ropt6 ? r.cpHi : r.cp;
+    o.rlv = residualLand(o.rev, o.gsf, o.units, o.cp, g, g.rentHurdle);
   }
   // keep the existing building and add on (parcels only: archetype lots have no building)
   let optAdd = null;

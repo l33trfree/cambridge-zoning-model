@@ -35,7 +35,7 @@ const GG = [
   ["Inclusionary housing", [["izA", [0, 0.4, 0.01]], ["izB", [0, 0.4, 0.01]], ["izC", [0, 0.4, 0.01]], ["izDisc", [0, 1, 0.05]]]],
   ["Building program", [["lotThresh", [0, 15000, 250]], ["effLo", [0.6, 1, 0.01]], ["bsmtInTest", [0, 1, 1]], ["effSmall", [0.6, 1, 0.01]], ["effLarge", [0.6, 1, 0.01]], ["unitNsf", [400, 2500, 25]]]],
   ["Additions to existing buildings", [["exStories", [1, 4, 0.5]], ["addHardPrem", [0, 0.6, 0.05]], ["addUp", [0, 1, 1]]]],
-  ["Costs and returns", [["hard", [200, 700, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
+  ["Costs and returns", [["hard", [200, 700, 5]], ["midHardPrem", [0, 150, 5]], ["hiHardPrem", [0, 300, 5]], ["saleCost", [0, 0.1, 0.005]], ["landPrem", [-0.5, 1, 0.05]], ["minProfit", [0, 3000000, 50000]], ["minProfitPct", [0, 0.2, 0.005]]]],
 ];
 
 const getPath = (o, path) => path.split("|").reduce((a, k) => a[k], o);
@@ -92,7 +92,7 @@ const SHORT_LABEL = {
   smallGsf: "Small bldg below (gsf)", smallUnits: "Small bldg below (units)", capLo: "Hold base option under IZ trigger (1 = yes)", effLo: "Efficiency, base option (%)",
   bsmtInTest: "Basement counts as GFA (1 = yes)", effSmall: "Efficiency, small bldg (%)", effLarge: "Efficiency, large bldg (%)", unitNsf: "Avg unit size (nsf)",
   exStories: "Existing bldg height (stories)", addHardPrem: "Addition hard-cost premium (%)", addUp: "Can add a floor (1 = yes)",
-  hard: "Hard cost ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
+  hard: "Hard cost ($/gsf)", midHardPrem: "5–6 story hard-cost premium ($/gsf)", hiHardPrem: "Over-6-story hard-cost premium ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
   sDesign: "Design & pre-con ($/gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
   prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
@@ -110,7 +110,7 @@ const SHORT_NOTES = {
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "Sets efficiency: a building with ≥ 10,000 gross sf or ≥ 10 units counts as large (lower efficiency). 1 = the basement counts toward that 10,000 sf; 0 = above-grade floors only.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
-  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).",
+  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings over 6 stories.",
   addUp: "1 = out plus at most one more floor; 0 = outward only.",
   rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market.",
 };
@@ -596,7 +596,7 @@ function addressReport(i) {
     const addAlt = e.fp ? E.additionOption(lot, s, { ...g, addOn: 1 }, e.fp, e.r.cp) : null;
     return { name, s, e, opts, best, addAlt: addAlt && addAlt.units > 0 ? addAlt : null };
   });
-  const cpUnits = (o) => o.stack || E.costStack(lot.land, o.gsf, o.units, sc[0].e.r.cp);
+  const cpUnits = (o) => o.stack || E.costStack(lot.land, o.gsf, o.units, o.cp || sc[0].e.r.cp);
   const addNote = (x) => {
     const a = x.addAlt, b = x.best;
     if (!a || !a.viable || (b && b.add)) return b && b.add ? `<p class="addnote"><b>Viable as an addition only</b>: no teardown pencils here.</p>` : "";
@@ -876,10 +876,11 @@ function renderArchetypes() {
     const verdict = (o) => (o.viable ? '<span class="verdict y">✓ viable</span>' : '<span class="verdict n">✗ not viable</span>');
     const ro6 = o6 ? e.ropt6 : null;
     const costRows = (rf, e, kind) => {
-      const cp = e.r.cp, st = (o) => E.costStack(lot.land, o.gsf, o.units, cp);
-      if (!cp.itemized) return rf(`Land + hard + soft ($${fmt.int(cp.kB)}/gsf)`, (o) => fmt.usd(o.cost));
+      const cp = e.r.cp, st = (o) => E.costStack(lot.land, o.gsf, o.units, o.cp || cp);
+      const two = e.r.cpHi && e.r.cpHi !== cp, hp = two ? ` / $${fmt.int(e.r.cpHi.hard)}` : "", kp = two ? ` / $${fmt.int(e.r.cpHi.kB)}` : "";
+      if (!cp.itemized) return rf(`Land + hard + soft ($${fmt.int(cp.kB)}${kp}/gsf)`, (o) => fmt.usd(o.cost));
       const sm = (f) => (o) => fmt.usd(f(st(o)));
-      return [rf("Land", sm((x) => x.land)), rf(`Hard ($${fmt.int(cp.hard)}/gsf)`, sm((x) => x.hard)), rf(`Soft ($${fmt.int(cp.soft)}/gsf)`, sm((x) => x.soft)),
+      return [rf("Land", sm((x) => x.land)), rf(`Hard ($${fmt.int(cp.hard)}${hp}/gsf)`, sm((x) => x.hard)), rf(`Soft ($${fmt.int(cp.soft)}/gsf)`, sm((x) => x.soft)),
         rf(`Interest at ${fmt.pct(cp.rate, 2)}`, sm((x) => x.interest)), rf("Debt fees", sm((x) => x.fees)), rf(`Equity at ${fmt.pct(p.globals.equityRate)}/yr`, sm((x) => x.equity)),
         rf("Total cost", (o) => fmt.usd(o.cost), "hd"),
         rf("Months: studies + permit + build + sell", (o) => { const m = st(o).months; return `${m.site}+${m.permit}+${Math.round(m.build)}+${m.sell} = ${Math.round(m.total)}`; })].join("");
