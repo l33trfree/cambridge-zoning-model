@@ -37,7 +37,7 @@
   "effLarge": 0.82,
   "unitNsf": 1200.0,
   "hard": 375.0,
-  "midHardPrem": 25,
+  "midHardPrem": 20,
   "hiHardPrem": 100,
   "soft": 150.0,
   "saleCost": 0.05,
@@ -311,12 +311,12 @@
   "midHardPrem": {
    "label": "Hard-cost premium, 5 or 6 stories",
    "unit": "usd",
-   "note": "From Raffi (12/2026): +$25/gsf on hard cost for a 5- or 6-story building."
+   "note": "From Raffi (12/2026): +$20/gsf on hard cost for a 5- or 6-story building."
   },
   "hiHardPrem": {
    "label": "Hard-cost premium, over 6 stories",
    "unit": "usd",
-   "note": "From Raffi (12/2026): +$100/gsf on hard cost above 6 stories."
+   "note": "From Raffi (12/2026): +$100/gsf on hard cost at 7 stories and above."
   },
   "soft": {
    "label": "Flat soft cost per gross sf (workbook method)",

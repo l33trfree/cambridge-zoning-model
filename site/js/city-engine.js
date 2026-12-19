@@ -151,7 +151,7 @@ export const DEFAULT_SCENARIOS = {
 };
 export const DEFAULT_CITY = {
   abatement: { izEquiv: 0.07, full: 3, phase: 3, rate: 5.12, disc: 0.07, capture: 1 },
-  midHardPrem: 25, // $/gsf added to hard cost for a 5- or 6-story building
+  midHardPrem: 20, // $/gsf added to hard cost for a 5- or 6-story building
   hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
   corridors: ["mas", "cam", "bus"],
   puds: DEFAULT_PUDS,
@@ -210,7 +210,7 @@ function districtG(ctx, lo, hi, lotThresh, iz, months = 0) {
     const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
     g.permitMonths = (ctx.p.globals.permitMonths || 0) + months;
     // each option pays the hard-cost premium for its own height
-    const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 25) : 0);
+    const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 20) : 0);
     g.hard = ctx.p.globals.hard + prem(lo);
     const gHi = { ...g, hard: ctx.p.globals.hard + prem(hi) };
     o = { g, cp: E.costParams(g), cpHi: E.costParams(gHi) };

@@ -92,7 +92,7 @@ const SHORT_LABEL = {
   smallGsf: "Small bldg below (gsf)", smallUnits: "Small bldg below (units)", capLo: "Hold base option under IZ trigger (1 = yes)", effLo: "Efficiency, base option (%)",
   bsmtInTest: "Basement counts as GFA (1 = yes)", effSmall: "Efficiency, small bldg (%)", effLarge: "Efficiency, large bldg (%)", unitNsf: "Avg unit size (nsf)",
   exStories: "Existing bldg height (stories)", addHardPrem: "Addition hard-cost premium (%)", addUp: "Can add a floor (1 = yes)",
-  hard: "Hard cost ($/gsf)", midHardPrem: "5–6 story hard-cost premium ($/gsf)", hiHardPrem: "Over-6-story hard-cost premium ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
+  hard: "Hard cost ($/gsf)", midHardPrem: "5–6 story hard-cost premium ($/gsf)", hiHardPrem: "7+ story hard-cost premium ($/gsf)", soft: "Flat soft cost ($/gsf)", saleCost: "Broker fee (%)", landPrem: "Land premium over assessed (%)",
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
   sDesign: "Design & pre-con ($/gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
   prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
@@ -110,7 +110,7 @@ const SHORT_NOTES = {
   lotThresh: "Taller option only on lots at least this big.", bsmtInTest: "Sets efficiency: a building with ≥ 10,000 gross sf or ≥ 10 units counts as large (lower efficiency). 1 = the basement counts toward that 10,000 sf; 0 = above-grade floors only.",
   unitNsf: "Drives unit counts and the 10-unit test.", hurdle: "Used when the test is profit on cost (workbook).", minProfit: "On top of interest, fees and the equity return.",
   landPrem: "Land cost = assessed value × (1 + premium).",
-  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings over 6 stories.",
+  exStories: "Existing footprint = living area ÷ this (guess).", addHardPrem: "On top of the hard cost per gsf (guess).", midHardPrem: "Added to hard cost for 5- or 6-story buildings, such as the taller inclusionary option.", hiHardPrem: "Added to hard cost for buildings of 7 stories and above.",
   addUp: "1 = out plus at most one more floor; 0 = outward only.",
   rentHurdle: "Used when the test is profit on cost.", izRentDisc: "Inclusionary units rent this much below market (45% off = 55% of market).", rentalOver: "With “Rental over 20 units”, a building with more units than this is a rental; otherwise condos.",
 };
@@ -236,7 +236,7 @@ function commit() {
   $("#undoBtn").disabled = !undoStack.length;
   save();
 }
-function save() { store.set({ source: D.source, sizeRule: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
+function save() { store.set({ source: D.source, sizeRule: 1, prem20: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
 
 // ------------------------------------------------------------------ recompute
 let pending = false;
@@ -1067,6 +1067,7 @@ async function boot() {
   if (saved && saved.source === D.source && saved.p) {
     try {
       if (!saved.sizeRule && saved.p.globals) delete saved.p.globals.tenure; // new default: rental over 20 units
+      if (!saved.prem20 && saved.p.globals) { delete saved.p.globals.midHardPrem; delete saved.p.globals.hiHardPrem; } // new default: $20 at 5-6 stories, $100 at 7+
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
       p.globals.baseCase = D.globals.baseCase; p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
       for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };

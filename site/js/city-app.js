@@ -37,8 +37,9 @@ function load() {
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
     if (s && s.v < 7 && s.g) delete s.g.tenure; // v7: default tenure is condos, rental over 20 units
+    if (s && s.v < 8 && s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } // v8: $20 at 5-6 stories, $100 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 7) {
+    if (s && s.v >= 1 && s.v <= 8) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -50,7 +51,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 7, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 8, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -164,7 +165,7 @@ function buildControls() {
       ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}
       ${num("g.hard", "Hard cost ($/gsf)", "usd", [250, 600, 5])}
       ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5])}
-      ${num("city.hiHardPrem", "Extra hard cost over 6 stories ($/gsf)", "usd", [0, 250, 5])}
+      ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5])}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
       <p class="muted small">Other inputs (soft cost, financing, rents) use the C-1 model's defaults.</p>
