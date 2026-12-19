@@ -135,9 +135,9 @@ export function prepareCity(raw) {
 // ------------------------------------------------------------------ scenarios
 export const SCEN_KEYS = ["base", "s1", "s2"];
 export const DEFAULT_SCENARIOS = {
-  base: { name: "Baseline: zoning today", short: "Baseline", odds: 1, cdd: false, iz: 0.2, abate: "none", abateWho: "all", izExempt: false, noMinLot: false, side33: false, central: true, csq: "none" },
-  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", odds: 0.6, cdd: true, iz: 0.1, abate: "corridors", abateWho: "all", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
-  s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", odds: 0.5, cdd: true, iz: 0.2, abate: "all", abateWho: "all", izExempt: false, noMinLot: true, side33: false, central: true, centralOdds: 1, csq: "cdd2024" },
+  base: { name: "Baseline: zoning today", short: "Baseline", cdd: false, iz: 0.2, abate: "none", abateWho: "all", izExempt: false, noMinLot: false, side33: false, central: true, csq: "none" },
+  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, abate: "corridors", abateWho: "all", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
+  s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: true, iz: 0.2, abate: "all", abateWho: "all", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 export const DEFAULT_CITY = {
   abatement: { rate: 5.12, full: 3, phase: 3, disc: 0.07, capture: 1 },
@@ -295,24 +295,11 @@ export function status(a, b, i) {
   return ST.NEITHER;
 }
 
-/** Run baseline + scenarios. Scenario 2's Central Square "maybe" is evaluated both ways for the expected value. */
+/** Run the baseline and both scenarios. */
 export function runAll(C, p, city, rules, scen, include) {
   const ctx = makeCtx(C, p, city, rules, scen, include);
   const ev = {};
   for (const k of SCEN_KEYS) ev[k] = evalCity(C, ctx, scen[k]);
-  const s2noC = evalCity(C, ctx, { ...scen.s2, central: false });
-  const s2C = evalCity(C, ctx, { ...scen.s2, central: true });
-  return { ctx, ev, s2noC, s2C };
+  return { ctx, ev };
 }
 
-/** Odds-weighted expectation of a metric: base + odds x (scenario - base). Scenario 2 mixes with/without Central Square. */
-export function expected(run, scen, k, metric, C) {
-  const b = totals(C, run.ev.base)[metric];
-  if (k === "base") return b;
-  if (k === "s2") {
-    const pc = scen.s2.centralOdds ?? 1;
-    const v = pc * totals(C, run.s2C)[metric] + (1 - pc) * totals(C, run.s2noC)[metric];
-    return b + scen.s2.odds * (v - b);
-  }
-  return b + scen[k].odds * (totals(C, run.ev[k])[metric] - b);
-}

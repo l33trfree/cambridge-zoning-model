@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Citywide zoning scenarios</title>
-<meta name="claude:search" content="A citywide model of housing redevelopment potential on every Cambridge, MA parcel, across all zoning districts with overlays and planned unit developments. Compare a baseline of today's zoning with two policy packages (inclusionary share, tax abatements, setback amendments, minimum lot size, Central Square) and see viable parcels, units, affordable units and odds-weighted expected units by district, on a map and in a parcel table. A zoning scenario planner and policy sandbox.">
+<meta name="claude:search" content="A citywide model of housing redevelopment potential on every Cambridge, MA parcel, across all zoning districts with overlays and planned unit developments. Compare a baseline of today's zoning with two policy packages (inclusionary share, tax abatements, setback amendments, minimum lot size, Central Square) and see viable parcels, units, and affordable units by district, on a map and in a parcel table. A zoning scenario planner and policy sandbox.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -77,7 +77,7 @@
 
     <section id="v-districts" class="view" hidden>
       <h2 class="vh">Every zoning district</h2>
-      <p class="muted small">Units on viable parcels. “Expected” weights each package by its odds.</p>
+      <p class="muted small">Units on viable parcels, each scenario as if it passes in full.</p>
       <div class="scroll"><table class="data" id="zTable"></table></div>
     </section>
 
@@ -138,13 +138,11 @@
           <li><b>With inclusionary:</b> the district's full height at the scenario's inclusionary share, on lots at or above the district's minimum lot. Each option pays a hard-cost premium for its own height: +$25/gsf at 5 or 6 stories, +$100/gsf above 6 (editable; an optional extra above 12 starts at $0).</li>
           <li><b>PUD special permit:</b> on parcels in a PUD, Alewife overlay (AOD) or Mixed Use Residential (MXR) area and at least that PUD's minimum site size, a second taller inclusionary option at the PUD's height, with the PUD's extra permitting months added to the financing timeline. The parcel builds whichever of the PUD path and the district's own rules pays better. Where two PUDs overlap (e.g. PUD-3/PUD-5), the taller applies. Porter Square's 18 stories come from Ordinance 2025-16; other PUD heights and all site sizes are GUESSES.</li>
           <li><b>Harvard Square:</b> parcels in the Harvard Square overlay are held to 60 ft (taken as 5 stories), or with the special permit option 80 ft (7 stories) plus extra permitting months. The limit also caps any PUD path there. Stories-to-feet is a GUESS.</li>
-          <li><b>Central Square:</b> today's overlay limit is 55 ft as of right (taken as 5 stories), 80 ft by special permit. A scenario can instead adopt an upzoning option: the CDD October 2024 recommendation (18 stories in the core, 8 at the edges), the July 2024 high option (22 core), a resident counterproposal (12 core, 6 edge), or custom heights. Core is commercial-district parcels in the overlay, edge is residence-district parcels. Both packages use the CDD 2024 option (18 core / 8 edge); Scenario 2 counts Central Square as certain if the package passes (adjustable).</li>
+          <li><b>Central Square:</b> today's overlay limit is 55 ft as of right (taken as 5 stories), 80 ft by special permit. A scenario can instead adopt an upzoning option: the CDD October 2024 recommendation (18 stories in the core, 8 at the edges), the July 2024 high option (22 core), a resident counterproposal (12 core, 6 edge), or custom heights. Core is commercial-district parcels in the overlay, edge is residence-district parcels. Both packages use the CDD 2024 option (18 core / 8 edge).</li>
           <li><b>Envelope:</b> residence districts use the C-1 model's current setbacks (or the CDD proposal where a package adopts it); business, office, industry, corridor and special districts use a commercial envelope (no front or side setback, 10 ft rear, 90% coverage), a GUESS.</li>
         </ul>
         <h4>Tax abatement</h4>
         <p>An abatement is valued as the present value of the property tax it removes, as a share of the building's value: tax rate × Σ (share abated in year t ÷ (1 + discount rate)<sup>t</sup>) × the share buyers or investors pay for. “3+3” is read as 3 years fully abated, then 3 years phasing out (75%, 50%, 25%). That share raises condo sale revenue, or stabilized rental value, on parcels where the abatement applies. The residential rate, $5.12 per $1,000, is the FY2027 median of tax ÷ assessed value on residential parcels without the residential exemption.</p>
-        <h4>Odds and expected units</h4>
-        <p>Expected = baseline + odds × (package − baseline). Scenario 2's Central Square part can carry its own odds (default 100%): with Central Square at that probability, without it otherwise.</p>
         <h4>Not modeled</h4>
         <p>FAR caps, PUD density (FAR) limits and design review, active-ground-floor retail revenue, parking, historic and conservation districts, overlay height limits other than Harvard Square, assemblage of lots, and the real inclusionary rule's reach into 4-story buildings over the trigger. District heights for C-1A to C-3B, business, office, industry and special districts are GUESSES pending the ordinance tables.</p>
         <h4>Sources</h4>

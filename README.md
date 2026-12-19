@@ -78,7 +78,7 @@ Submissions are listed only to someone who enters the owner password on the Feed
 
 ## Citywide view
 
-The toggle at the top of the page switches between the C-1 model and a citywide view (`site/city.html`, shown in place; `#citywide` opens it directly). It covers all 12,838 FY2027 city parcels with their zoning district, overlays and PUDs, and compares a baseline with two policy packages (10% inclusionary + corridor abatements; abatements everywhere with no minimum lot size), weighted by their odds. It includes PUD special-permit paths, the Harvard Square height limit and Central Square upzoning options (CDD's 2024 18/8 recommendation by default). Several district and PUD rules are estimates, marked GUESS on the page.
+The toggle at the top of the page switches between the C-1 model and a citywide view (`site/city.html`, shown in place; `#citywide` opens it directly). It covers all 12,838 FY2027 city parcels with their zoning district, overlays and PUDs, and compares a baseline with two policy packages (10% inclusionary + corridor abatements; abatements everywhere with no minimum lot size), each shown as if it passes in full. It includes PUD special-permit paths, the Harvard Square height limit and Central Square upzoning options (CDD's 2024 18/8 recommendation by default). Several district and PUD rules are estimates, marked GUESS on the page.
 
 - Data: `site/data/city.json` and `site/data/shapes.json`, built from the city's GIS repository with `scripts/city/build_parcels.py` then `scripts/city/make_city_json.py`.
 - Totals: `node tests/citywide.mjs`. The C-1 engine change only adds optional hooks; `node tests/verify.mjs` still matches the workbook.

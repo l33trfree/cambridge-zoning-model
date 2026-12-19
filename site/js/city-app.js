@@ -34,7 +34,8 @@ function load() {
       if (s.scen.s1) { delete s.scen.s1.csq; delete s.scen.s1.name; }
       if (s.scen.s2) { delete s.scen.s2.centralOdds; delete s.scen.s2.name; }
     }
-    if (s && s.v >= 1 && s.v <= 3) {
+    if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
+    if (s && s.v >= 1 && s.v <= 4) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -46,7 +47,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 3, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 4, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -61,7 +62,6 @@ function schedule() { clearTimeout(tmr); tmr = setTimeout(recompute, 120); }
 function recompute() {
   run = CE.runAll(C, params(), st.city, st.rules, st.scen, st.include);
   run.t = {}; for (const k of SK) run.t[k] = CE.totals(C, run.ev[k]);
-  run.exp = {}; for (const k of SK) run.exp[k] = { units: CE.expected(run, st.scen, k, "units", C), izUnits: CE.expected(run, st.scen, k, "izUnits", C), viable: CE.expected(run, st.scen, k, "viable", C) };
   save();
   renderHeader();
   syncDerived();
@@ -96,7 +96,6 @@ const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inc
 function scenGroup(k, open) {
   const s = `scen.${k}`;
   return `<details class="grp" ${open ? "open" : ""}><summary>${esc(st.scen[k].short)}<span class="chg"></span></summary>
-    ${k !== "base" ? num(`${s}.odds`, "Odds it passes", "pct", [0, 1, 0.05]) : ""}
     ${num(`${s}.iz`, "Inclusionary share on the taller option", "pct", [0, 0.3, 0.01])}
     ${chk(`${s}.cdd`, "CDD setback amendments adopted", "Front + rear sum-to 25 ft, sides sum-to 15 ft, 80% coverage; basement counts toward the trigger (the C-1 model's proposal).")}
     ${chk(`${s}.izExempt`, "Inclusionary projects exempt from the CDD amendments", "The taller inclusionary option keeps today's setbacks.")}
@@ -105,7 +104,7 @@ function scenGroup(k, open) {
     ${chk(`${s}.noMinLot`, "No minimum lot size for the taller option")}
     ${chk(`${s}.side33`, "Side setbacks 3 ft + 3 ft in residence districts", "One other reading of “3+3”.")}
     ${sel(`${s}.csq`, "Central Square upzoning", Object.entries(CE.CSQ_OPTIONS).map(([v, o]) => [v, o.label]))}
-    ${k === "s2" ? chk(`${s}.central`, "Package includes Central Square (shown in the totals)") + num(`${s}.centralOdds`, "Odds Central Square is in, given the package passes", "pct", [0, 1, 0.05]) : ""}
+    ${k === "s2" ? chk(`${s}.central`, "Package includes Central Square") : ""}
   </details>`;
 }
 function buildControls() {
@@ -203,16 +202,16 @@ function segs() {
 }
 function renderHeader() {
   segs();
-  const b = run.t.base, s1 = run.t.s1, s2 = run.t.s2, e1 = run.exp.s1, e2 = run.exp.s2;
-  const better = e1.units >= e2.units ? "s1" : "s2";
-  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). Weighted by your odds, <b>${esc(st.scen[better].short)}</b> is worth more: <b>${fmt.signed(run.exp[better].units - b.units)} expected units</b> against ${fmt.signed(run.exp[better === "s1" ? "s2" : "s1"].units - b.units)} for the other.`;
+  const b = run.t.base, s1 = run.t.s1, s2 = run.t.s2;
+  const better = s1.units >= s2.units ? "s1" : "s2", other = better === "s1" ? "s2" : "s1";
+  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
   const card = (k) => {
-    const t = run.t[k], e = run.exp[k], sc = st.scen[k];
+    const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
     return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(sc.name)}</div>
       <div class="v">${fmt.int(t.units)} <small>units</small></div>
       <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
-      ${k !== "base" ? `<div class="s">Odds ${fmt.pct(sc.odds)} → expected <b>${fmt.int(e.units)}</b> units (${fmt.signed(e.units - b.units)})</div>` : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
+      ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
   };
   $("#scards").innerHTML = SK.map(card).join("");
 }
@@ -246,21 +245,18 @@ function groupTotals(keyFn) {
   }
   return m;
 }
-const ex = (r, k) => r.base.u + st.scen[k].odds * (r[k].u - r.base.u);
 const sgn = (v) => `<span class="${v < 0 ? "neg" : ""}">${fmt.signed(v)}</span>`;
 
 function renderScenarios() {
-  const t = run.t, e = run.exp;
-  $("#scNote").textContent = `${fmt.int(C.n)} parcels citywide; ${fmt.int(t.base.parcels)} are in a district that allows housing and in an included property class. Expected values weight each package by its odds${st.scen.s2.centralOdds < 1 ? `; Scenario 2 counts Central Square at ${fmt.pct(st.scen.s2.centralOdds)}` : ""}.`;
+  const t = run.t;
+  $("#scNote").textContent = `${fmt.int(C.n)} parcels citywide; ${fmt.int(t.base.parcels)} are in a district that allows housing and in an included property class. Each scenario is shown as if it passes in full.`;
   const rows = [
     ["Viable parcels", "viable"], ["Units on viable parcels", "units"], ["Net new units (less existing units)", "netUnits"],
     ["Inclusionary (affordable) units", "izUnits"], ["Projects over 4 stories", "tall"], ["Viable parcels getting the abatement", "abated"], ["Parcels built through a PUD special permit", "pud"], ["Units on those PUD parcels", "pudUnits"], ["Eligible parcels held down by an overlay height limit", "capped"], ["Gross sf built", "gsf"],
   ];
   const f = (m, v) => (m === "gsf" ? fmt.sf(v) : fmt.int(v));
-  $("#scTable").innerHTML = `<thead><tr><th></th>${SK.map((k) => `<th>${esc(st.scen[k].short)}</th>`).join("")}<th>Scenario 1 expected</th><th>Scenario 2 expected</th></tr></thead><tbody>
-    ${rows.map(([l, m]) => `<tr><td>${l}</td>${SK.map((k) => `<td>${f(m, t[k][m])}${k !== "base" ? ` <small>${m === "gsf" ? fmt.sf(t[k][m] - t.base[m]).replace(/^(?!−)/, "+") : sgn(t[k][m] - t.base[m])}</small>` : ""}</td>`).join("")}
-      <td>${["units", "izUnits", "viable"].includes(m) ? f(m, e.s1[m]) : "–"}</td><td>${["units", "izUnits", "viable"].includes(m) ? f(m, e.s2[m]) : "–"}</td></tr>`).join("")}
-    <tr><td>Odds</td><td>–</td><td>${fmt.pct(st.scen.s1.odds)}</td><td>${fmt.pct(st.scen.s2.odds)}</td><td></td><td></td></tr></tbody>`;
+  $("#scTable").innerHTML = `<thead><tr><th></th>${SK.map((k) => `<th>${esc(st.scen[k].short)}</th>`).join("")}</tr></thead><tbody>
+    ${rows.map(([l, m]) => `<tr><td>${l}</td>${SK.map((k) => `<td>${f(m, t[k][m])}${k !== "base" ? ` <small>${m === "gsf" ? fmt.sf(t[k][m] - t.base[m]).replace(/^(?!−)/, "+") : sgn(t[k][m] - t.base[m])}</small>` : ""}</td>`).join("")}</tr>`).join("")}</tbody>`;
 
   const fam = groupTotals(famOf);
   const famRows = Object.keys(CE.FAMILIES).filter((k) => fam.has(k) && k !== "os").map((k) => [k, fam.get(k)]);
@@ -279,24 +275,24 @@ function renderScenarios() {
       s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",
       s.side33 ? "Side setbacks 3 + 3 ft" : null,
       s.csq && s.csq !== "none" ? `Central Square upzoning: ${CE.CSQ_OPTIONS[s.csq].label}` : null,
-      k === "s2" ? (s.central ? `Includes Central Square (expected value counts it at ${fmt.pct(s.centralOdds)})` : "Leaves Central Square at baseline") : null,
+      k === "s2" ? (s.central ? "Includes Central Square" : "Leaves Central Square at baseline") : null,
     ].filter(Boolean);
   };
   $("#pkgList").innerHTML = SK.map((k) => `<div class="pk" style="--sc:${SCOL[k]}"><h4>${esc(st.scen[k].name)}</h4><ul>${desc(k).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
-    `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 keeps the CDD amendments on, since they are the current proposal; untick to see it without them. You gave no odds for Scenario 2, so it starts at 50%.</p>`;
+    `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 keeps the CDD amendments on, since they are the current proposal; untick to see it without them.</p>`;
 }
 
 function renderDistricts() {
   const m = groupTotals((i) => C.zones[C.zone[i]]);
   const rows = [...m.entries()].sort((a, b) => b[1].base.u - a[1].base.u || b[1].parcels - a[1].parcels);
-  $("#zTable").innerHTML = `<thead><tr><th>District</th><th>Group</th><th>Parcels</th><th>Eligible</th><th>Stories (no IZ / IZ)</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th><th>S1 expected</th><th>S2 expected</th><th>S1 IZ units</th></tr></thead><tbody>
-    ${rows.map(([z, r]) => { const R = st.rules[z] || {}; return `<tr><td>${esc(z)}</td><td>${esc((CE.FAMILIES[R.fam] || "").replace(/ \(.*\)/, ""))}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${R.res ? `${R.lo} / ${R.hi}` : "no housing"}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td><td>${fmt.int(ex(r, "s1"))}</td><td>${fmt.int(ex(r, "s2"))}</td><td>${fmt.int(r.s1.iz)}</td></tr>`; }).join("")}</tbody>`;
+  $("#zTable").innerHTML = `<thead><tr><th>District</th><th>Group</th><th>Parcels</th><th>Eligible</th><th>Stories (no IZ / IZ)</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th><th>S1 IZ units</th></tr></thead><tbody>
+    ${rows.map(([z, r]) => { const R = st.rules[z] || {}; return `<tr><td>${esc(z)}</td><td>${esc((CE.FAMILIES[R.fam] || "").replace(/ \(.*\)/, ""))}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${R.res ? `${R.lo} / ${R.hi}` : "no housing"}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td><td>${fmt.int(r.s1.iz)}</td></tr>`; }).join("")}</tbody>`;
 }
 function renderOverlays() {
   const tbl = (m) => {
     const rows = [...m.entries()].sort((a, b) => b[1].parcels - a[1].parcels);
-    return `<thead><tr><th>Name</th><th>Parcels</th><th>Eligible</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th><th>S1 expected</th><th>S2 expected</th></tr></thead><tbody>
-      ${rows.map(([z, r]) => `<tr><td>${esc(z)}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td><td>${fmt.int(ex(r, "s1"))}</td><td>${fmt.int(ex(r, "s2"))}</td></tr>`).join("")}</tbody>`;
+    return `<thead><tr><th>Name</th><th>Parcels</th><th>Eligible</th><th>Baseline units</th><th>Scenario 1</th><th>Scenario 2</th></tr></thead><tbody>
+      ${rows.map(([z, r]) => `<tr><td>${esc(z)}</td><td>${fmt.int(r.parcels)}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${fmt.int(r.s1.u)} <small>${sgn(r.s1.u - r.base.u)}</small></td><td>${fmt.int(r.s2.u)} <small>${sgn(r.s2.u - r.base.u)}</small></td></tr>`).join("")}</tbody>`;
   };
   $("#oTable").innerHTML = tbl(groupTotals((i) => (C.ov[i].length ? C.ov[i].map((j) => C.overlays[j]) : null)));
   $("#pTable2").innerHTML = tbl(groupTotals((i) => (C.pud[i] && C.puds[C.pud[i]] ? C.puds[C.pud[i]] : null)));
