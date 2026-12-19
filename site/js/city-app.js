@@ -36,7 +36,8 @@ function load() {
     }
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
-    if (s && s.v >= 1 && s.v <= 5) {
+    if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
+    if (s && s.v >= 1 && s.v <= 6) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -48,7 +49,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 5, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 6, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -101,9 +102,9 @@ function scenTitle(k) {
   const a = st.city.abatement, terms = `${a.full}+${a.phase}`;
   const parts = [];
   if (s.iz !== DEF.scen.base.iz || k === "s1") parts.push(`${fmt.pct(s.iz)} IZ`);
-  if (s.abate === "corridors") parts.push(`corridor abatements (${terms})`);
-  else if (s.abate === "all") parts.push(`abatements everywhere (${terms})`);
-  if (s.abate !== "none" && s.abateWho !== "all") parts.push(s.abateWho === "noniz" ? "abatement only without IZ units" : "abatement only for IZ projects");
+  const forWho = s.abateWho === "iz" ? " for IZ projects" : s.abateWho === "noniz" ? " for projects without IZ" : "";
+  if (s.abate === "corridors") parts.push(`corridor abatements${forWho} (${terms})`);
+  else if (s.abate === "all") parts.push(`abatements everywhere${forWho} (${terms})`);
   if (s.cdd) parts.push(`CDD amendments${s.izExempt ? " (IZ projects exempt)" : ""}`);
   if (s.noMinLot) parts.push("no minimum lot size");
   if (s.side33) parts.push("3 + 3 ft side setbacks");

@@ -146,8 +146,8 @@ export function prepareCity(raw) {
 export const SCEN_KEYS = ["base", "s1", "s2"];
 export const DEFAULT_SCENARIOS = {
   base: { name: "Baseline: zoning today", short: "Baseline", cdd: false, iz: 0.2, abate: "none", abateWho: "all", izExempt: false, noMinLot: false, side33: false, central: true, csq: "none" },
-  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, abate: "corridors", abateWho: "all", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
-  s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "all", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
+  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, abate: "corridors", abateWho: "iz", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
+  s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "iz", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 export const DEFAULT_CITY = {
   abatement: { izEquiv: 0.07, full: 3, phase: 3, rate: 5.12, disc: 0.07, capture: 1 },
