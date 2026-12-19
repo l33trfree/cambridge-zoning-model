@@ -35,7 +35,8 @@ function load() {
       if (s.scen.s2) { delete s.scen.s2.centralOdds; delete s.scen.s2.name; }
     }
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
-    if (s && s.v >= 1 && s.v <= 4) {
+    if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
+    if (s && s.v >= 1 && s.v <= 5) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -47,7 +48,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 4, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 5, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -298,7 +299,7 @@ function renderScenarios() {
     ].filter(Boolean);
   };
   $("#pkgList").innerHTML = SK.map((k) => `<div class="pk" style="--sc:${SCOL[k]}"><h4>${esc(scenTitle(k))}</h4><ul>${desc(k).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
-    `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 keeps the CDD amendments on, since they are the current proposal; untick to see it without them.</p>`;
+    `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 leaves out the CDD amendments (today's setbacks); tick the box to add them.</p>`;
 }
 
 function renderDistricts() {
