@@ -132,11 +132,9 @@ function buildControls() {
   $("#groups").innerHTML = `
     ${scenGroup("s1", true)}${scenGroup("s2", true)}${scenGroup("base", false)}
     <details class="grp"><summary>Tax abatement terms<span class="chg"></span></summary>
-      ${num("city.abatement.full", "Years fully abated", "n", [0, 10, 1])}
-      ${num("city.abatement.phase", "Years phasing out after that", "n", [0, 10, 1])}
-      ${num("city.abatement.rate", "Tax rate ($ per $1,000 of value)", "n", [3, 15, 0.01], "FY2027 residential median $5.12; commercial about $14.37.")}
-      ${num("city.abatement.disc", "Discount rate", "pct", [0.03, 0.12, 0.005])}
-      ${num("city.abatement.capture", "Share of the tax saving paid for in price or value", "pct", [0, 1, 0.05])}
+      ${num("city.abatement.izEquiv", "Inclusionary share the abatement pays for", "pct", [0, 0.3, 0.005], "With 10% required, an abated building's net inclusionary cost is 3%.")}
+      ${num("city.abatement.full", "Years fully abated (for the label)", "n", [0, 10, 1])}
+      ${num("city.abatement.phase", "Years phasing out (for the label)", "n", [0, 10, 1])}
       <p class="drv" id="abVal"></p>
     </details>
     <details class="grp"><summary>PUD bonuses and Harvard Square limit<span class="chg"></span></summary>
@@ -211,8 +209,9 @@ function bindControls() {
   $("#resetAll").addEventListener("click", () => { const mk = st.mapK; st = clone(DEF); st.mapK = mk; buildControls(); renderRules(); recompute(); });
 }
 function syncDerived() {
-  const v = run.ctx.up - 1, a = st.city.abatement;
-  $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value (${a.full} yrs full + ${a.phase} phasing out at $${a.rate}/1,000)`;
+  const a = st.city.abatement, d = D.globals.izDisc;
+  const net = (k) => `${st.scen[k].short} ${fmt.pct(st.scen[k].iz)} → net ${fmt.pct(st.scen[k].iz - a.izEquiv, 1)}`;
+  $("#abVal").innerHTML = `= worth about <b>${fmt.pct(a.izEquiv * d, 1)}</b> of condo value. Net inclusionary cost where abated: ${net("s1")}; ${net("s2")}.`;
 }
 
 // ------------------------------------------------------------------ header
@@ -291,7 +290,7 @@ function renderScenarios() {
     return [
       `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
       s.cdd ? `CDD setback amendments in ${st.city.cddFams.map((f) => CE.FAMILIES[f]).join(", ")}${s.izExempt ? ", with inclusionary projects exempt" : ""}` : "Today's setbacks",
-      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), worth ${fmt.pct(run.ctx.up - 1, 1)} of value`,
+      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), pays for ${fmt.pct(st.city.abatement.izEquiv)} inclusionary, so the net inclusionary cost there is ${fmt.pct(s.iz - st.city.abatement.izEquiv, 1)}`,
       s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",
       s.side33 ? "Side setbacks 3 + 3 ft" : null,
       s.csq && s.csq !== "none" ? `Central Square upzoning: ${CE.CSQ_OPTIONS[s.csq].label}` : null,

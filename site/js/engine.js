@@ -245,7 +245,7 @@ export function proForma(lot, s, g, opts = {}) {
   // ---- rental (same envelope, rental unit size)
   const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap);
   const rb6 = building(fpH, g.storiesHi, g.rentUnitNsf, g, ok6);
-  const r4 = rentalOption(rb4, lot, g, 0, cp, upLo);
+  const r4 = rentalOption(rb4, lot, g, 0, cp, lot.upLoR || upLo);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
 
   const add = additionOption(lot, s, g, fp, cp); // full setback envelope; the new floor area itself is held under the trigger
@@ -276,7 +276,7 @@ export function proForma(lot, s, g, opts = {}) {
       condo[k] = { ...condo[k], tall: false, stories: g.storiesLo, units: add.units, gsf: add.gsf, nsf: add.nsf, poc: add.poc,
         viable: 1, izShare: 0, profit: add.profit, cost: add.cost, rev: add.rev, add: 1 };
     }
-    const r6 = rentalOption(rb6, lot, g, iz[k], cpH, upHi);
+    const r6 = rentalOption(rb6, lot, g, iz[k], cpH, lot.upHiR || upHi);
     const rtall = r6.poc > r4.poc;
     const rr = rtall ? r6 : r4, rbb = rtall ? rb6 : rb4;
     rental[k] = {

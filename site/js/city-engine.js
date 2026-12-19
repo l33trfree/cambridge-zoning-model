@@ -109,7 +109,17 @@ const EXCLUDE = /^(CONDO|AFFORDABLE|Housing Authority|Housing, Other|Private |Ch
 export function defaultInclude(classes) { const o = {}; for (const c of classes) o[c] = !EXCLUDE.test(c); return o; }
 
 // ------------------------------------------------------------------ tax abatement
-/** Present value of an abatement as a share of property value: taxRate per $ x PV of (full years + linear phase-out). */
+/**
+ * The abatement is valued as the inclusionary share it pays for (a.izEquiv, e.g. 7%): with 10% required,
+ * a taller building's revenue is as if it carried 3% inclusionary; a building with no inclusionary units
+ * gains the same value (izEquiv x the inclusionary discount). Returns revenue multipliers per option and tenure.
+ */
+export function abatementUps(g, iz, a) {
+  const off = a.izEquiv ?? 0.07;
+  const f = (d, x) => (1 - (x - off) * d) / Math.max(1e-9, 1 - x * d);
+  return { lo: f(g.izDisc, 0), hi: f(g.izDisc, iz), loR: f(g.izRentDisc, 0), hiR: f(g.izRentDisc, iz) };
+}
+/** Present value of an abatement as a share of property value: taxRate per $ x PV of (full years + linear phase-out). Shown for reference. */
 export function abatementValue(a) {
   let pv = 0;
   const r = a.disc, n = a.full + a.phase;
@@ -140,7 +150,7 @@ export const DEFAULT_SCENARIOS = {
   s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "all", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 export const DEFAULT_CITY = {
-  abatement: { rate: 5.12, full: 3, phase: 3, disc: 0.07, capture: 1 },
+  abatement: { izEquiv: 0.07, full: 3, phase: 3, rate: 5.12, disc: 0.07, capture: 1 },
   midHardPrem: 25, // $/gsf added to hard cost for a 5- or 6-story building
   hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
   corridors: ["mas", "cam", "bus"],
@@ -240,11 +250,12 @@ export function evalCity(C, ctx, sc, only = null) {
     o.capped[i] = su.capped ? 1 : 0; o.upz[i] = su.upzoned;
     const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months);
     const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
-    const up = su.abate ? ctx.up : 1;
+    const up = su.abate ? abatementUps(g, su.iz, ctx.city.abatement) : null;
     const lot = {
       w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem),
       pa: z.above, pb: z.below, rent: z.rent,
-      upLo: su.who === "iz" ? 1 : up, upHi: su.who === "noniz" ? 1 : up,
+      upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
+      upLoR: up && su.who !== "iz" ? up.loR : 1, upHiR: up && su.who !== "noniz" ? up.hiR : 1,
     };
     let c = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi }).cases.A, viaPud = 0;
     if (su.pud) {
