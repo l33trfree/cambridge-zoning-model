@@ -72,6 +72,13 @@ export function devSoft(g) { return SOFT_ITEMS.reduce((a, k) => a + (g[k] || 0),
  * Share of the design / pre-construction (pre-development) cost per gsf a building of this size pays:
  * 100% up to g.preScaleLo gross sf, falling linearly to (1 - g.preScaleCut) at g.preScaleHi and above.
  */
+/** Hard cost $/gsf taken off for size: 0 up to g.hardScaleLo gross sf, rising linearly to g.hardCut at g.hardScaleHi and above. */
+export function hardCutAt(g, gsf) {
+  const lo = g.hardScaleLo ?? 10000, hi = g.hardScaleHi ?? 25000, cut = g.hardCut || 0;
+  if (!cut || gsf <= lo) return 0;
+  if (gsf >= hi || hi <= lo) return cut;
+  return cut * (gsf - lo) / (hi - lo);
+}
 export function preScale(g, gsf) {
   const lo = g.preScaleLo ?? 10000, hi = g.preScaleHi ?? 25000, cut = g.preScaleCut ?? 0;
   if (!cut || !(gsf > lo)) return 1;
@@ -113,10 +120,10 @@ export function costParams(g) {
   const cache = new Map();
   const at = (units, gsf = 0) => {
     const bm = buildMonthsFor(g, units), f = preScale(g, gsf), permit = permitFor(gsf), pre = g.siteMonths + permit;
-    const key = `${bm}|${f}|${permit}`;
+    const hc = hardCutAt(g, gsf), key = `${bm}|${f}|${permit}|${hc}`;
     if (cache.has(key)) return cache.get(key);
     const total = pre + bm + g.sellMonths, fromBuild = bm + g.sellMonths;
-    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, dev = g.hard + softB;
+    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, hard = g.hard - hc, dev = hard + softB;
     const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
     const loan = g.ltc * dev, equity = dev - loan;
     const preSpend = Math.min(design, equity);
@@ -126,7 +133,7 @@ export function costParams(g) {
       eq: preSpend * eqF(total) + (equity - preSpend) * eqF(fromBuild),
     };
     const c = {
-      months: { pre, site: g.siteMonths, permit, build: bm, sell: g.sellMonths, total, pb: permit !== g.permitMonths }, soft: softB, preScale: f,
+      months: { pre, site: g.siteMonths, permit, build: bm, sell: g.sellMonths, total, pb: permit !== g.permitMonths }, soft: softB, hard, preScale: f,
       land, build,
       kL: 1 + land.int + land.fee + land.eq,
       kB: dev + build.int + build.fee + build.eq,
@@ -150,11 +157,11 @@ export function heightCosts(g) {
 export function costStack(land, gsf, units, cp) {
   const hard = gsf * cp.hard;
   if (!cp.itemized) { const soft = gsf * cp.soft; return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null }; }
-  const c = cp.at(units, gsf), soft = gsf * c.soft;
+  const c = cp.at(units, gsf), soft = gsf * c.soft, hardT = gsf * c.hard;
   const interest = land * c.land.int + gsf * c.build.int;
   const fees = land * c.land.fee + gsf * c.build.fee;
   const equity = land * c.land.eq + gsf * c.build.eq;
-  return { land, hard, soft, interest, fees, equity, total: land + hard + soft + interest + fees + equity, months: c.months };
+  return { land, hard: hardT, soft, interest, fees, equity, total: land + hardT + soft + interest + fees + equity, months: c.months };
 }
 const totalCost = (land, gsf, units, cp) => { const c = cp.at(units, gsf); return c.kL * land + c.kB * gsf; };
 

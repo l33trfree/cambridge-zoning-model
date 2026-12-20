@@ -48,6 +48,7 @@ function load() {
     if (s && s.v >= 1 && s.v <= 11) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
+      if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
     }
   } catch (e) {}
 }
@@ -71,6 +72,14 @@ let tmr = 0;
 function schedule() { clearTimeout(tmr); tmr = setTimeout(recompute, 120); }
 function recompute() {
   run = CE.runAll(C, params(), st.city, st.rules, st.scen, st.include);
+  // sites toggled off in the biggest-sites list count as not built everywhere except that list
+  run.raw = run.ev; run.off = new Uint8Array(C.n); run.nOff = 0;
+  const off = new Set(st.bigOff || []);
+  if (off.size) {
+    for (let i = 0; i < C.n; i++) if (off.has(C.id[i])) { run.off[i] = 1; run.nOff++; }
+    run.ev = {};
+    for (const k of SK) { const e = run.raw[k], v = Uint8Array.from(e.viable); for (let i = 0; i < C.n; i++) if (run.off[i]) v[i] = 0; run.ev[k] = { ...e, viable: v }; }
+  }
   run.t = {}; for (const k of SK) run.t[k] = CE.totals(C, run.ev[k]);
   save();
   renderHeader();
@@ -173,6 +182,7 @@ function buildControls() {
     <details class="grp"><summary>Prices and costs<span class="chg"></span></summary>
       ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}
       ${num("g.hard", "Hard cost ($/gsf)", "usd", [250, 600, 5])}
+      ${num("g.hardCut", "Hard-cost cut for large buildings ($/gsf)", "usd", [0, 100, 5], "Slides in from 10,000 gsf to the full cut at 25,000 gsf and above: $375 → $350 at the defaults.")}
       ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5])}
       ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5])}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
@@ -241,6 +251,7 @@ function renderHeader() {
   const better = s1.units >= s2.units ? "s1" : "s2", other = better === "s1" ? "s2" : "s1";
   const pv = (t) => `${fmt.pct(t.viable / C.n, 0)} of all parcels, ${fmt.pct(t.viable / t.parcels, 0)} of eligible`;
   $("#finding").innerHTML = `Cambridge has <b>${fmt.int(C.n)}</b> parcels; <b>${fmt.int(b.parcels)}</b> are in a district that allows housing and an included property class. Today's zoning leaves <b>${fmt.int(b.viable)}</b> (${pv(b)}) viable for ${{ size: "condo (rental over 20 units)", condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
+  if (run.nOff) $("#finding").innerHTML += ` <span class="small">(${fmt.int(run.nOff)} large site${run.nOff > 1 ? "s" : ""} turned off in the biggest-sites list at the bottom of the Scenarios tab ${run.nOff > 1 ? "are" : "is"} left out of every total.)</span>`;
   const card = (k) => {
     const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
@@ -327,16 +338,20 @@ function renderScenarios() {
 function renderBig() {
   const rows = [];
   for (let i = 0; i < C.n; i++) {
-    let m = 0; for (const k of SK) if (run.ev[k].viable[i]) m = Math.max(m, run.ev[k].units[i]);
+    let m = 0; for (const k of SK) if (run.raw[k].viable[i]) m = Math.max(m, run.raw[k].units[i]);
     if (m >= 100) rows.push([i, m]);
   }
   rows.sort((a, b) => b[1] - a[1]);
-  const top = rows.slice(0, 60), sum = (k) => top.reduce((a, [i]) => a + (run.ev[k].viable[i] ? run.ev[k].units[i] : 0), 0);
-  const cell = (k, i) => { const e = run.ev[k]; return e.viable[i] ? `<b>${fmt.int(e.units[i])}</b> <small>${e.rental[i] ? "rental" : "condo"} · ${e.stories[i]} st</small>` : `<span class="muted">–</span>`; };
+  const top = rows, sum = (k) => top.reduce((a, [i]) => a + (run.raw[k].viable[i] ? run.raw[k].units[i] : 0), 0);
+  const offU = (k) => top.reduce((a, [i]) => a + (run.off[i] && run.raw[k].viable[i] ? run.raw[k].units[i] : 0), 0);
+  const cell = (k, i) => { const e = run.raw[k]; return e.viable[i] ? `<b>${fmt.int(e.units[i])}</b> <small>${e.rental[i] ? "rental" : "condo"} · ${e.stories[i]} st</small>` : `<span class="muted">–</span>`; };
   const nice = (c) => (c || "").toLowerCase().replace(/-/g, " ");
-  $("#bigNote").innerHTML = `${fmt.int(rows.length)} parcels could take 100 or more units in at least one scenario. The ${fmt.int(top.length)} largest below hold <b>${fmt.int(sum("s1"))}</b> of Scenario 1's ${fmt.int(run.t.s1.units)} units and <b>${fmt.int(sum("s2"))}</b> of Scenario 2's ${fmt.int(run.t.s2.units)}. Most are warehouses, shopping centers and offices in business, office and industrial districts. Caution: the model does not apply floor-area (FAR) limits, so these counts are upper bounds; zoning would likely cap them well below.`;
-  $("#bigTable").innerHTML = `<thead><tr><th>#</th><th>Address</th><th>District</th><th>Lot sf</th><th>Today</th><th>Baseline</th><th>Scenario 1</th><th>Scenario 2</th></tr></thead><tbody>
-    ${top.map(([i], n) => `<tr><td>${n + 1}</td><td>${esc(C.addr[i] || C.id[i])}</td><td>${esc(C.zones[C.zone[i]])}</td><td>${fmt.int(C.area[i])}</td><td class="small">${esc(nice(C.classes[C.cls[i]]))}</td><td>${cell("base", i)}</td><td>${cell("s1", i)}</td><td>${cell("s2", i)}</td></tr>`).join("")}</tbody>`;
+  $("#bigNote").innerHTML = `${fmt.int(rows.length)} parcels could take 100 or more units in at least one scenario. Together they hold <b>${fmt.int(sum("s1"))}</b> of Scenario 1's ${fmt.int(run.t.s1.units + offU("s1"))} units and <b>${fmt.int(sum("s2"))}</b> of Scenario 2's ${fmt.int(run.t.s2.units + offU("s2"))}. Untick a site to leave it out of every total on the page (it counts as not built).${run.nOff ? ` <b>${fmt.int(run.nOff)} turned off</b>, removing ${fmt.int(offU("base"))} baseline, ${fmt.int(offU("s1"))} Scenario 1 and ${fmt.int(offU("s2"))} Scenario 2 units.` : ""} Most are warehouses, shopping centers and offices in business, office and industrial districts. Caution: the model does not apply floor-area (FAR) limits, so these counts are upper bounds; zoning would likely cap them well below.`;
+  $("#bigTable").innerHTML = `<thead><tr><th><input type="checkbox" id="bigAll" title="Count all of these sites" ${top.every(([i]) => !run.off[i]) ? "checked" : ""}></th><th>#</th><th>Address</th><th>District</th><th>Lot sf</th><th>Today</th><th>Baseline</th><th>Scenario 1</th><th>Scenario 2</th></tr></thead><tbody>
+    ${top.map(([i], n) => `<tr${run.off[i] ? ' class="off"' : ""}><td><input type="checkbox" class="bigOn" data-id="${esc(C.id[i])}" ${run.off[i] ? "" : "checked"} title="Count this site in the totals"></td><td>${n + 1}</td><td>${esc(C.addr[i] || C.id[i])}</td><td>${esc(C.zones[C.zone[i]])}</td><td>${fmt.int(C.area[i])}</td><td class="small">${esc(nice(C.classes[C.cls[i]]))}</td><td>${cell("base", i)}</td><td>${cell("s1", i)}</td><td>${cell("s2", i)}</td></tr>`).join("")}</tbody>`;
+  const setOff = (ids, on) => { const o = new Set(st.bigOff || []); for (const id of ids) on ? o.delete(id) : o.add(id); st.bigOff = [...o]; recompute(); };
+  for (const b of document.querySelectorAll("#bigTable .bigOn")) b.addEventListener("change", () => setOff([b.dataset.id], b.checked));
+  $("#bigAll").addEventListener("change", (e) => setOff(top.map(([i]) => C.id[i]), e.target.checked));
 }
 function renderDistricts() {
   const m = groupTotals((i) => C.zones[C.zone[i]]);

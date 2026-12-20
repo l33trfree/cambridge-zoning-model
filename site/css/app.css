@@ -126,6 +126,8 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:28px}
 table.data{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 table.data th{font-weight:600;text-align:right;color:var(--mut);font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 table.data td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.data tr.off td{opacity:.4}
+table.data tr.off td:first-child{opacity:1}
 table.data th:first-child,table.data td:first-child{text-align:left}
 table.data tr.act td{background:var(--soft);font-weight:600}
 table.data tbody tr[data-i]{cursor:pointer}
