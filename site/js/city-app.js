@@ -220,6 +220,7 @@ function buildControls() {
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
       ${num("city.permitWhatIf", "What-if on the summary cards: building permit fee cut", "pct", [0, 1, 0.05], "Cambridge charges $20 per $1,000 of construction cost (2%). The cards show how many more units would pencil with this share waived; the main results keep today's fee.")}
+      ${num("city.abateWhatIf", "What-if on the summary cards: tax abatement length (years)", "n", [0, 40, 1], "The scenario cards show how many more units would pencil if abatements lasted this many years; the main results keep the length set under Tax abatement terms.")}
       ${num("g.pbMonths", "Planning board: permitting months after design", "n", [0, 36, 1], "Applies to PUD and special-permit paths and to buildings at or above the size below; others take 6 months.")}
       ${num("g.pbGsf", "Planning board review at or above (gross sf)", "sf", [0, 200000, 5000], "GUESS: Article 19 project review at 50,000 sf.")}
       <p class="muted small">Other inputs (soft cost, financing, rents) use the C-1 model's defaults.</p>
@@ -273,31 +274,47 @@ function syncDerived() {
   $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value${st.city.abatement.aboveExisting === false ? "" : " if the whole bill were abated; less on each parcel, since only value above today's assessment is abated"}, paying for about <b>${fmt.pct(eq.condo, 1)}</b> inclusionary on condos (${fmt.pct(eq.rental, 1)} on rentals). Net inclusionary cost on abated condos: ${net("s1")}; ${net("s2")}.`;
 }
 
-// What-if: building permit fees cut by city.permitWhatIf, run after the main results so the page stays responsive
+// What-ifs on the summary cards, run after the main results so the page stays responsive:
+// building permit fees cut by city.permitWhatIf; tax abatements lasting city.abateWhatIf years instead of today's length
 let wiTmr = 0;
 function whatIfPermit() {
   clearTimeout(wiTmr);
-  const cut = st.city.permitWhatIf ?? 0.75, r0 = run;
-  if (!cut) { for (const e of document.querySelectorAll("[data-wi]")) e.innerHTML = ""; return; }
+  const r0 = run;
+  run.wi = null; run.wiAb = null;
+  for (const e of document.querySelectorAll("[data-wi], [data-wiab]")) e.innerHTML = "";
   wiTmr = setTimeout(() => {
     if (run !== r0) return;
-    const q = params(); q.globals.permitCut = cut;
-    const ev = CE.runAll(C, q, st.city, st.rules, st.scen, st.include).ev;
-    run.wi = {};
-    for (const k of SK) {
-      let e = ev[k];
-      if (run.nOff) { const v = Uint8Array.from(e.viable); for (let i = 0; i < C.n; i++) if (run.off[i]) v[i] = 0; e = { ...e, viable: v }; }
-      run.wi[k] = CE.totals(C, e);
+    const tot = (ev) => {
+      const o = {};
+      for (const k of SK) {
+        let e = ev[k];
+        if (run.nOff) { const v = Uint8Array.from(e.viable); for (let i = 0; i < C.n; i++) if (run.off[i]) v[i] = 0; e = { ...e, viable: v }; }
+        o[k] = CE.totals(C, e);
+      }
+      return o;
+    };
+    const cut = st.city.permitWhatIf ?? 0.75;
+    if (cut) { const q = params(); q.globals.permitCut = cut; run.wi = tot(CE.runAll(C, q, st.city, st.rules, st.scen, st.include).ev); }
+    const yrs = st.city.abateWhatIf ?? 20;
+    if (yrs && yrs !== st.city.abatement.full && SK.some((k) => st.scen[k].abate !== "none")) {
+      const city = clone(st.city); city.abatement.full = yrs;
+      run.wiAb = tot(CE.runAll(C, params(), city, st.rules, st.scen, st.include).ev);
     }
     fillWhatIf();
   }, 200);
 }
 function fillWhatIf() {
-  if (!run.wi) return;
-  const cut = st.city.permitWhatIf ?? 0.75;
-  for (const el of document.querySelectorAll("[data-wi]")) {
-    const k = el.dataset.wi, w = run.wi[k], t = run.t[k];
-    el.innerHTML = `If building permit fees were cut ${fmt.pct(cut)}: <b>${fmt.signed(w.units - t.units)} units</b> (${fmt.int(w.units)} total), ${fmt.signed(w.viable - t.viable)} viable parcels`;
+  const line = (w, t) => `<b>${fmt.signed(w.units - t.units)} units</b> (${fmt.int(w.units)} total), ${fmt.signed(w.viable - t.viable)} viable parcels`;
+  if (run.wi) {
+    const cut = st.city.permitWhatIf ?? 0.75;
+    for (const el of document.querySelectorAll("[data-wi]")) { const k = el.dataset.wi; el.innerHTML = `If building permit fees were cut ${fmt.pct(cut)}: ${line(run.wi[k], run.t[k])}`; }
+  }
+  if (run.wiAb) {
+    const yrs = st.city.abateWhatIf ?? 20, a = st.city.abatement;
+    for (const el of document.querySelectorAll("[data-wiab]")) {
+      const k = el.dataset.wiab;
+      el.innerHTML = st.scen[k].abate === "none" ? "" : `If tax abatements lasted ${yrs} years instead of ${a.full}${a.phase ? ` + ${a.phase}` : ""}: ${line(run.wiAb[k], run.t[k])}`;
+    }
   }
 }
 
@@ -324,10 +341,10 @@ function renderHeader() {
       <div class="s"><b>${fmt.int(t.condoUnits)}</b> condo units · <b>${fmt.int(t.rentalUnits)}</b> rental units</div>
       <div class="s"><b>${fmt.int(t.viable - t.rental)}</b> condo-viable parcels · <b>${fmt.int(t.rental)}</b> rental-viable parcels</div>
       ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}
-      <div class="s wi" data-wi="${k}"></div></div>`;
+      <div class="s wi" data-wi="${k}"></div><div class="s wi" data-wiab="${k}"></div></div>`;
   };
   $("#scards").innerHTML = SK.map(card).join("");
-  if (run.wi) fillWhatIf();
+  if (run.wi || run.wiAb) fillWhatIf();
 }
 
 // ------------------------------------------------------------------ views

@@ -186,6 +186,7 @@ export const DEFAULT_CITY = {
   corridors: ["mas", "cam", "bus"],
   massCom: MASS_COM,
   permitWhatIf: 0.75, // summary-card what-if: share of the building permit fee waived
+  abateWhatIf: 20, // summary-card what-if: abatement length in years
   corridorAreas: ["freshPond", "alewife"], // Memorial Drive is optional
   puds: DEFAULT_PUDS,
   limits: DEFAULT_LIMITS,
