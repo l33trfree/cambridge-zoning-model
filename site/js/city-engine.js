@@ -142,6 +142,7 @@ export function prepareCity(raw) {
   return {
     n, id: raw.id, addr: raw.addr, zip: raw.zip, classes: raw.classes, zones: raw.zones, puds: raw.puds, overlays: raw.overlays,
     cls: Int16Array.from(raw.cls), zone: Int16Array.from(raw.zone), pud: Int16Array.from(raw.pud), ov: raw.ov,
+    nhoods: raw.nhoods || [], nh: Int8Array.from(raw.nh || []),
     area: Float64Array.from(raw.area), w: Float64Array.from(raw.w), d: Float64Array.from(raw.d), rect: Float64Array.from(raw.rect),
     av: Float64Array.from(raw.av), units0: Float64Array.from(raw.units0), liv: Float64Array.from(raw.liv), yr: Int16Array.from(raw.yr),
     lat: Float64Array.from(raw.lat), lon: Float64Array.from(raw.lon), zshare: Float64Array.from(raw.zshare),
@@ -240,6 +241,43 @@ export function makeCtx(C, p, city, rules, scen, include) {
   return { p, city, rules, scen, inc, centralMask, hsqMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
 }
 
+/**
+ * One parcel under one scenario: its setup, lot, and the pro forma at each height tried (today's rules first, then any
+ * PUD or Central Square heights). c is the option the scenario's tenure rule picks; tries keeps every pro forma so the
+ * Query tab can look at condo and rental separately. opts.rentMul / opts.priceMul scale rents / sale prices,
+ * opts.landMul the land cost. Returns null where the parcel is excluded or its district allows no housing.
+ */
+export function evalParcel(C, ctx, sc, i, opts = {}) {
+  const su = parcelSetup(C, i, ctx, sc);
+  if (!su) return null;
+  const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months, su.pb);
+  const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
+  const up = su.abate ? ctx.ups : null;
+  const lot = {
+    w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem) * (opts.landMul ?? 1),
+    pa: z.above * (opts.priceMul ?? 1), pb: z.below * (opts.priceMul ?? 1), rent: z.rent * (opts.rentMul ?? 1),
+    upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
+    upLoR: up && su.who !== "iz" ? up.loR : 1, upHiR: up && su.who !== "noniz" ? up.hiR : 1,
+  };
+  const pf0 = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi });
+  const tries = [{ h: su.hi, g, cp, cpHi, pf: pf0 }];
+  let c = pf0.cases.A, viaPud = 0;
+  if (su.pud) {
+    // PUD special permit or Central Square upzoning: the taller inclusionary option may go UP TO the new height,
+    // so try today's height, the new maximum and common steps between, and keep the best.
+    const hs = new Set([su.pud.hi]);
+    for (const h of [6, 8, 10, 12, 15, 18, 22, 25, 30]) if (h > su.hi && h < su.pud.hi) hs.add(h);
+    for (const h of hs) {
+      const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months, su.pud.pb);
+      const pf2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi });
+      tries.push({ h, g: d2.g, cp: d2.cp, cpHi: d2.cpHi, pf: pf2 });
+      const c2 = pf2.cases.A;
+      if (c2.tall && ((c2.viable && !c.viable) || (c2.viable === c.viable && c2.profit > c.profit))) { c = c2; viaPud = su.pud.upz ? 2 : 1; }
+    }
+  }
+  return { su, lot, g, c, viaPud, tries };
+}
+
 /** Evaluate every parcel under one scenario. */
 export function evalCity(C, ctx, sc, only = null) {
   const n = C.n;
@@ -250,31 +288,11 @@ export function evalCity(C, ctx, sc, only = null) {
   };
   for (let i = 0; i < n; i++) {
     if (only && !only[i]) continue;
-    const su = parcelSetup(C, i, ctx, sc);
-    if (!su) continue;
+    const P = evalParcel(C, ctx, sc, i);
+    if (!P) continue;
+    const { su, c, viaPud, lot } = P;
     o.ok[i] = 1;
     o.capped[i] = su.capped ? 1 : 0; o.upz[i] = su.upzoned;
-    const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months, su.pb);
-    const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
-    const up = su.abate ? ctx.ups : null;
-    const lot = {
-      w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem),
-      pa: z.above, pb: z.below, rent: z.rent,
-      upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
-      upLoR: up && su.who !== "iz" ? up.loR : 1, upHiR: up && su.who !== "noniz" ? up.hiR : 1,
-    };
-    let c = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi }).cases.A, viaPud = 0;
-    if (su.pud) {
-      // PUD special permit or Central Square upzoning: the taller inclusionary option may go UP TO the new height,
-      // so try today's height, the new maximum and common steps between, and keep the best.
-      const hs = new Set([su.pud.hi]);
-      for (const h of [6, 8, 10, 12, 15, 18, 22, 25, 30]) if (h > su.hi && h < su.pud.hi) hs.add(h);
-      for (const h of hs) {
-        const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months, su.pud.pb);
-        const c2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi }).cases.A;
-        if (c2.tall && ((c2.viable && !c.viable) || (c2.viable === c.viable && c2.profit > c.profit))) { c = c2; viaPud = su.pud.upz ? 2 : 1; }
-      }
-    }
     o.poc[i] = c.poc; o.profit[i] = c.profit;
     if (c.viable) {
       o.viable[i] = 1; o.units[i] = c.units; o.stories[i] = c.stories; o.gsf[i] = c.gsf;

@@ -48,3 +48,12 @@ table.data td small{white-space:nowrap}
 .mapzoom{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:4px;z-index:4}
 .mapzoom button{width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .mapzoom button:disabled{opacity:.45;cursor:default}
+#v-query .askform{max-width:760px;grid-template-columns:minmax(0,1fr) auto;align-items:stretch}
+#v-query .askform button{padding:0 22px}
+#v-query #qOut,#v-query .sugg{max-width:920px}
+#v-query .answer .q .rd{color:var(--mut);font-size:12px}
+#v-query .gist{background:color-mix(in srgb,var(--acc) 8%,transparent);border-left:3px solid var(--acc);padding:8px 12px;border-radius:6px}
+#v-query .answer table{margin:8px 0}
+#v-query .answer.stale>*:not(.stalenote){opacity:.55}
+#v-query .stalenote{font-size:13px;margin:0 0 6px}
+#v-query .stalenote button{font-size:13px;min-height:30px;padding:2px 10px;margin-left:6px}

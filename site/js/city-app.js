@@ -1,5 +1,6 @@
 import * as CE from "./city-engine.js";
 import { fmt, esc } from "./charts.js";
+import { ask, PRESETS } from "./city-ask.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -269,13 +270,13 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["scenarios", "map", "districts", "overlays", "parcels", "rules", "method"];
+const VIEWS = ["scenarios", "query", "map", "districts", "overlays", "parcels", "rules", "method"];
 const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "scenarios"; };
 function renderView() {
   const v = view();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ scenarios: renderScenarios, map: renderMap, districts: renderDistricts, overlays: renderOverlays, parcels: renderParcels, rules: () => {}, method: () => {} })[v]();
+  ({ scenarios: renderScenarios, query: renderQuery, map: renderMap, districts: renderDistricts, overlays: renderOverlays, parcels: renderParcels, rules: () => {}, method: () => {} })[v]();
 }
 
 const famOf = (i) => st.rules[C.zones[C.zone[i]]]?.fam;
@@ -410,6 +411,40 @@ function renderPudRules() {
   const n = (k, f, step = 1) => `<input type="number" id="u-${k}-${f}" data-u="${k}" data-f="${f}" step="${step}" value="${st.city.puds[k][f]}" aria-label="${esc(k)} ${f}">`;
   $("#uTable").innerHTML = `<thead><tr><th>PUD</th><th>On</th><th>Parcels</th><th>Parcels at least the site size</th><th>Stories by special permit</th><th>Minimum site (sf)</th><th>Months beyond the planning-board year</th><th>Built via PUD (base / S1 / S2)</th><th>Source</th></tr></thead><tbody>
     ${names.map((k) => { const u = used.get(k), r = st.city.puds[k]; return `<tr><td>${esc(k)}</td><td><input type="checkbox" id="u-${k}-on" data-u="${k}" data-f="on" ${r.on ? "checked" : ""} aria-label="${esc(k)} on"></td><td>${fmt.int(u.n)}</td><td>${fmt.int(u.big)}</td><td>${n(k, "hi")}</td><td>${n(k, "min", 5000)}</td><td>${n(k, "months")}</td><td>${u.via.join(" / ")}</td><td class="small ${/GUESS/.test(r.src) ? "guess" : ""}">${esc(r.src)}</td></tr>`; }).join("")}</tbody>`;
+}
+
+// ------------------------------------------------------------------ query
+let qStamp = "";
+function renderQuery() {
+  // earlier answers were worked out with the inputs as they were then
+  const stamp = JSON.stringify([st.scen, st.city, st.rules, st.include, st.zips, st.g, st.bigOff || []]);
+  if (qStamp && stamp !== qStamp) $$("#qOut .answer:not(.stale)").forEach((a) => { a.classList.add("stale"); a.insertAdjacentHTML("afterbegin", `<p class="stalenote">Inputs have changed since this answer. <button type="button" data-reask="${esc(a.dataset.q)}">Ask again</button></p>`); });
+  qStamp = stamp;
+}
+function runQuery(q) {
+  q = q.trim();
+  if (!q) return;
+  const card = document.createElement("div");
+  card.className = "answer"; card.dataset.q = q;
+  card.innerHTML = `<p class="q">${esc(q)}</p><p class="muted small">Working it out…</p>`;
+  $("#qOut").prepend(card);
+  setTimeout(() => {
+    let a;
+    try { a = ask(q, { C, run, st }); } catch (e) { console.error(e); a = { title: "Something went wrong", html: `<p>${esc(e.message)}</p>`, follow: [], understood: "" }; }
+    card.innerHTML = `<p class="q">${esc(q)}${a.understood ? ` <span class="rd">· read as ${esc(a.understood)}</span>` : ""}</p><h4>${a.title}</h4>${a.html}` +
+      (a.follow.length ? `<div class="acts">${a.follow.map((f) => `<button type="button" data-ask="${esc(f)}">${esc(f)}</button>`).join("")}</div>` : "");
+  }, 20);
+}
+function bindQuery() {
+  $("#qPresets").innerHTML = PRESETS.map((p) => `<button type="button" data-ask="${esc(p)}">${esc(p)}</button>`).join("");
+  $("#qForm").addEventListener("submit", (e) => { e.preventDefault(); runQuery($("#qInput").value); });
+  $("#qInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runQuery($("#qInput").value); } });
+  $("#v-query").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ask],[data-reask]");
+    if (!b) return;
+    const q = b.dataset.ask || b.dataset.reask;
+    $("#qInput").value = q; runQuery(q);
+  });
 }
 
 // ------------------------------------------------------------------ map
@@ -654,7 +689,7 @@ async function boot() {
     C = CE.prepareCity(raw); D = d; SH = sh;
   } catch (e) { $("#finding").textContent = "Could not load the parcel data: " + e.message; return; }
   load();
-  buildControls(); bindControls(); renderRules(); bindRules(); bindMap(); bindParcels(); initResizer();
+  buildControls(); bindControls(); renderRules(); bindRules(); bindMap(); bindParcels(); bindQuery(); initResizer();
   $("#tenSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-ten]"); if (b) { st.g.tenure = b.dataset.ten; recompute(); } });
   $("#mapSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-mk]"); if (b) { st.mapK = b.dataset.mk; save(); segs(); renderView(); } });
   addEventListener("hashchange", renderView);

@@ -50,7 +50,7 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#scenarios">Scenarios</a><a href="#map">Map</a><a href="#districts">Districts</a><a href="#overlays">Overlays and PUDs</a><a href="#parcels">Parcels</a><a href="#rules">District rules</a><a href="#method">Method</a>
+      <a href="#scenarios">Scenarios</a><a href="#query">Query</a><a href="#map">Map</a><a href="#districts">Districts</a><a href="#overlays">Overlays and PUDs</a><a href="#parcels">Parcels</a><a href="#rules">District rules</a><a href="#method">Method</a>
     </nav>
 
     <section id="v-scenarios" class="view">
@@ -66,6 +66,17 @@
       <h3>The biggest sites</h3>
       <p class="muted small" id="bigNote"></p>
       <div class="scroll"><table class="data" id="bigTable"></table></div>
+    </section>
+
+    <section id="v-query" class="view" hidden>
+      <h2 class="vh">Query the model</h2>
+      <p class="muted small">Ask about a neighborhood, zoning district, corridor, zip code or address: why parcels are or aren't viable for condos or rentals, how many units a place yields, how two places compare, or which places gain the most. Answers are worked out from the model's own numbers with the inputs in the sidebar; no AI service is involved.</p>
+      <form id="qForm" class="askform">
+        <textarea id="qInput" rows="2" placeholder="e.g. Why is North Cambridge not viable for rentals?" aria-label="Question"></textarea>
+        <button type="submit">Ask</button>
+      </form>
+      <div class="chips sugg" id="qPresets"></div>
+      <div id="qOut" aria-live="polite"></div>
     </section>
 
     <section id="v-map" class="view" hidden>
