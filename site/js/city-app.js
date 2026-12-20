@@ -239,13 +239,16 @@ function renderHeader() {
   segs();
   const b = run.t.base, s1 = run.t.s1, s2 = run.t.s2;
   const better = s1.units >= s2.units ? "s1" : "s2", other = better === "s1" ? "s2" : "s1";
-  $("#finding").innerHTML = `Today's zoning leaves <b>${fmt.int(b.viable)}</b> of ${fmt.int(b.parcels)} housing-eligible parcels citywide viable for ${{ size: "condo (rental over 20 units)", condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
+  const pv = (t) => `${fmt.pct(t.viable / C.n, 0)} of all parcels, ${fmt.pct(t.viable / t.parcels, 0)} of eligible`;
+  $("#finding").innerHTML = `Cambridge has <b>${fmt.int(C.n)}</b> parcels; <b>${fmt.int(b.parcels)}</b> are in a district that allows housing and an included property class. Today's zoning leaves <b>${fmt.int(b.viable)}</b> (${pv(b)}) viable for ${{ size: "condo (rental over 20 units)", condo: "condo", rental: "rental", best: "condo or rental" }[st.g.tenure]} redevelopment (<b>${fmt.int(b.units)} units</b>). <b>${esc(st.scen[better].short)}</b> yields more: <b>${fmt.signed(run.t[better].units - b.units)} units</b> against ${fmt.signed(run.t[other].units - b.units)} for ${esc(st.scen[other].short)}.`;
   const card = (k) => {
     const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
+    const pv = `${fmt.pct(t.viable / C.n, 1)} of all ${fmt.int(C.n)} parcels · ${fmt.pct(t.viable / t.parcels, 1)} of ${fmt.int(t.parcels)} eligible`;
     return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(scenTitle(k))}</div>
       <div class="v">${fmt.int(t.units)} <small>units</small></div>
       <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
+      <div class="s">Viable: <b>${pv}</b></div>
       <div class="s"><b>${fmt.int(t.condoUnits)}</b> condo units · <b>${fmt.int(t.rentalUnits)}</b> rental units</div>
       <div class="s"><b>${fmt.int(t.viable - t.rental)}</b> condo-viable parcels · <b>${fmt.int(t.rental)}</b> rental-viable parcels</div>
       ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
