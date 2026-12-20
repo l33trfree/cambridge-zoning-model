@@ -53,27 +53,28 @@ for (const z of ["SD-1", "SD-2", "SD-3", "SD-4", "SD-4A", "SD-5", "SD-6", "SD-7"
 
 // ------------------------------------------------------------------ PUD special-permit path and height limits
 // Each PUD (or overlay listed in the zoning layer's PUD field) offers a special-permit route: the taller option can go
-// to hi stories on a development site of at least min sf, at the cost of extra permitting months. Combined names
+// to hi stories on a development site of at least min sf, as a planning-board project (a year of permitting after
+// design, globals.pbMonths) plus any extra months set here. Combined names
 // ("PUD-3/PUD-5") take the most generous component. All heights here are GUESSES from Article 13 unless noted.
 const PU = (hi, min, months, src) => ({ on: true, hi, min, months, src });
 export const DEFAULT_PUDS = {
-  "PUD-1": PU(12, 40000, 9, "GUESS: Art. 13, ~120 ft"),
-  "PUD-2": PU(8, 40000, 9, "GUESS: ~85 ft"),
-  "PUD-3": PU(12, 40000, 9, "GUESS: ~120 ft"),
-  "PUD-3A": PU(12, 40000, 9, "GUESS: ~120 ft"),
-  "PUD-4": PU(8, 40000, 9, "GUESS: ~85 ft"), "PUD-4A": PU(8, 40000, 9, "GUESS: ~85 ft"),
-  "PUD-4B": PU(8, 40000, 9, "GUESS: ~85 ft"), "PUD-4C": PU(8, 40000, 9, "GUESS: ~85 ft"),
-  "PUD-5": PU(8, 40000, 9, "GUESS: ~85 ft"),
-  "PUD-6": PU(18, 40000, 9, "GUESS: North Point, ~220 ft"),
-  "PUD-7": PU(25, 40000, 12, "GUESS: Volpe site, residential towers"),
-  "PUD-8": PU(8, 40000, 9, "GUESS"),
-  "PUD-KS": PU(22, 40000, 12, "GUESS: Kendall Square, ~250 ft"),
-  "PUD-CDK": PU(12, 40000, 9, "GUESS"),
-  "PUD-POR": PU(18, 20000, 9, "Ord. 2025-16: up to 18 stories in Porter Square by PUD special permit; site size GUESS"),
-  "AOD-5": PU(8, 40000, 9, "GUESS: Alewife overlay special permit, ~85 ft"),
-  "AOD-6": PU(8, 40000, 9, "GUESS: Alewife overlay special permit, ~85 ft"),
-  "AOD-Q": PU(8, 40000, 9, "GUESS: Alewife Quadrangle special permit, ~85 ft"),
-  MXR: PU(8, 20000, 9, "GUESS: Mixed Use Residential overlay, ~85 ft"),
+  "PUD-1": PU(12, 40000, 0, "GUESS: Art. 13, ~120 ft"),
+  "PUD-2": PU(8, 40000, 0, "GUESS: ~85 ft"),
+  "PUD-3": PU(12, 40000, 0, "GUESS: ~120 ft"),
+  "PUD-3A": PU(12, 40000, 0, "GUESS: ~120 ft"),
+  "PUD-4": PU(8, 40000, 0, "GUESS: ~85 ft"), "PUD-4A": PU(8, 40000, 0, "GUESS: ~85 ft"),
+  "PUD-4B": PU(8, 40000, 0, "GUESS: ~85 ft"), "PUD-4C": PU(8, 40000, 0, "GUESS: ~85 ft"),
+  "PUD-5": PU(8, 40000, 0, "GUESS: ~85 ft"),
+  "PUD-6": PU(18, 40000, 0, "GUESS: North Point, ~220 ft"),
+  "PUD-7": PU(25, 40000, 0, "GUESS: Volpe site, residential towers"),
+  "PUD-8": PU(8, 40000, 0, "GUESS"),
+  "PUD-KS": PU(22, 40000, 0, "GUESS: Kendall Square, ~250 ft"),
+  "PUD-CDK": PU(12, 40000, 0, "GUESS"),
+  "PUD-POR": PU(18, 20000, 0, "Ord. 2025-16: up to 18 stories in Porter Square by PUD special permit; site size GUESS"),
+  "AOD-5": PU(8, 40000, 0, "GUESS: Alewife overlay special permit, ~85 ft"),
+  "AOD-6": PU(8, 40000, 0, "GUESS: Alewife overlay special permit, ~85 ft"),
+  "AOD-Q": PU(8, 40000, 0, "GUESS: Alewife Quadrangle special permit, ~85 ft"),
+  MXR: PU(8, 20000, 0, "GUESS: Mixed Use Residential overlay, ~85 ft"),
 };
 export const HARVARD = "Harvard Square";
 // Central Square upzoning options from the city's 2024-26 rezoning study (no petition adopted as of Dec 2026).
@@ -89,9 +90,9 @@ export const CSQ_OPTIONS = {
 export const DEFAULT_LIMITS = {
   pudOn: true,
   hsqOn: true, hsqCap: 5, // Harvard Square overlay: 60 ft as of right (GUESS: 5 stories at ~12 ft)
-  hsqSP: false, hsqSPCap: 7, hsqSPMonths: 6, // special permit to 80 ft (GUESS: 7 stories), extra permitting months
+  hsqSP: false, hsqSPCap: 7, hsqSPMonths: 0, // special permit to 80 ft (GUESS: 7 stories), extra permitting months
   csqOn: true, csqCap: 5, // Central Square overlay today: 55 ft as of right (~5 stories)
-  csqSP: false, csqSPCap: 7, csqSPMonths: 6, // 80 ft by special permit (~7 stories)
+  csqSP: false, csqSPCap: 7, csqSPMonths: 0, // 80 ft by special permit (~7 stories)
   csqCore: 18, csqEdge: 8, // custom option
   towerPrem: 0, // optional extra $/gsf hard cost over 12 stories, on top of the over-6-story premium
 };
@@ -180,8 +181,8 @@ function parcelSetup(C, i, ctx, sc) {
   const lotThresh = S.noMinLot ? 0 : r.minLot;
   // heights: district rule, held down by the Harvard Square limit; PUD special-permit path offered separately
   const L = ctx.city.limits || DEFAULT_LIMITS;
-  let lo = r.lo, hi = r.hi, months = 0, cap = Infinity;
-  if (L.hsqOn && ctx.hsqMask[i]) { cap = L.hsqSP ? L.hsqSPCap : L.hsqCap; if (L.hsqSP) months = L.hsqSPMonths; }
+  let lo = r.lo, hi = r.hi, months = 0, cap = Infinity, pb = 0;
+  if (L.hsqOn && ctx.hsqMask[i]) { cap = L.hsqSP ? L.hsqSPCap : L.hsqCap; if (L.hsqSP) { months = L.hsqSPMonths; pb = 1; } }
   let upzoned = 0;
   if (inCentral) {
     const o = CSQ_OPTIONS[S.csq || "none"] || CSQ_OPTIONS.none;
@@ -190,7 +191,7 @@ function parcelSetup(C, i, ctx, sc) {
       const h = r.env === "com" ? core : edge;
       if (h > hi) upzoned = h; // offered as an "up to" path below, alongside today's rules
     }
-    if (L.csqOn) { cap = Math.min(cap, L.csqSP ? L.csqSPCap : L.csqCap); if (L.csqSP) months = L.csqSPMonths; }
+    if (L.csqOn) { cap = Math.min(cap, L.csqSP ? L.csqSPCap : L.csqCap); if (L.csqSP) { months = L.csqSPMonths; pb = 1; } }
   }
   const capped = hi > cap && !upzoned;
   lo = Math.min(lo, cap); hi = Math.min(hi, cap);
@@ -201,19 +202,19 @@ function parcelSetup(C, i, ctx, sc) {
       const u = ctx.city.puds[name];
       if (u && u.on && C.area[i] >= u.min && (!best || u.hi > best.hi)) best = u;
     }
-    if (best && Math.min(best.hi, cap) > hi) pud = { hi: Math.min(best.hi, cap), months: months + best.months };
+    if (best && Math.min(best.hi, cap) > hi) pud = { hi: Math.min(best.hi, cap), months: months + best.months, pb: 1 };
   }
-  if (upzoned && (!pud || upzoned > pud.hi)) pud = { hi: upzoned, months: 0, upz: 1 };
-  return { zn, r, env, sHi, abate, lotThresh, iz: S.iz, who: S.abateWho, lo, hi, months, capped, pud, upzoned: upzoned ? 1 : 0 };
+  if (upzoned && (!pud || upzoned > pud.hi)) pud = { hi: upzoned, months, upz: 1, pb };
+  return { zn, r, env, sHi, abate, lotThresh, iz: S.iz, who: S.abateWho, lo, hi, months, pb, capped, pud, upzoned: upzoned ? 1 : 0 };
 }
 
 const gCache = new Map();
-function districtG(ctx, lo, hi, lotThresh, iz, months = 0) {
-  const key = `${ctx.gKey}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}`;
+function districtG(ctx, lo, hi, lotThresh, iz, months = 0, pb = 0) {
+  const key = `${ctx.gKey}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}|${pb}`;
   let o = gCache.get(key);
   if (!o) {
     const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
-    g.permitMonths = (ctx.p.globals.permitMonths || 0) + months;
+    g.pbForce = pb; g.pbExtra = months; // planning-board path: a year after design (pbMonths) plus any extra months
     // each option pays the hard-cost premium for its own height
     const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 20) : 0);
     g.hard = ctx.p.globals.hard + prem(lo);
@@ -253,7 +254,7 @@ export function evalCity(C, ctx, sc, only = null) {
     if (!su) continue;
     o.ok[i] = 1;
     o.capped[i] = su.capped ? 1 : 0; o.upz[i] = su.upzoned;
-    const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months);
+    const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months, su.pb);
     const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
     const up = su.abate ? ctx.ups : null;
     const lot = {
@@ -269,7 +270,7 @@ export function evalCity(C, ctx, sc, only = null) {
       const hs = new Set([su.pud.hi]);
       for (const h of [6, 8, 10, 12, 15, 18, 22, 25, 30]) if (h > su.hi && h < su.pud.hi) hs.add(h);
       for (const h of hs) {
-        const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months);
+        const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months, su.pud.pb);
         const c2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi }).cases.A;
         if (c2.tall && ((c2.viable && !c.viable) || (c2.viable === c.viable && c2.profit > c.profit))) { c = c2; viaPud = su.pud.upz ? 2 : 1; }
       }

@@ -107,12 +107,13 @@ export function costParams(g) {
   }
   const soft = devSoft(g);
   const rate = g.prime + g.debtSpread;
-  const pre = g.siteMonths + g.permitMonths;
+  // planning-board projects (g.pbForce, or gross sf at least g.pbGsf) take g.pbMonths (+ g.pbExtra) of permitting after design
+  const permitFor = (gsf) => (g.pbForce || (g.pbGsf > 0 && gsf >= g.pbGsf) ? (g.pbMonths ?? 12) + (g.pbExtra || 0) : g.permitMonths);
   const eqF = (mo) => (g.eqInCost ? Math.pow(1 + g.equityRate, mo / 12) - 1 : 0);
   const cache = new Map();
   const at = (units, gsf = 0) => {
-    const bm = buildMonthsFor(g, units), f = preScale(g, gsf);
-    const key = `${bm}|${f}`;
+    const bm = buildMonthsFor(g, units), f = preScale(g, gsf), permit = permitFor(gsf), pre = g.siteMonths + permit;
+    const key = `${bm}|${f}|${permit}`;
     if (cache.has(key)) return cache.get(key);
     const total = pre + bm + g.sellMonths, fromBuild = bm + g.sellMonths;
     const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, dev = g.hard + softB;
@@ -125,7 +126,7 @@ export function costParams(g) {
       eq: preSpend * eqF(total) + (equity - preSpend) * eqF(fromBuild),
     };
     const c = {
-      months: { pre, site: g.siteMonths, permit: g.permitMonths, build: bm, sell: g.sellMonths, total }, soft: softB, preScale: f,
+      months: { pre, site: g.siteMonths, permit, build: bm, sell: g.sellMonths, total, pb: permit !== g.permitMonths }, soft: softB, preScale: f,
       land, build,
       kL: 1 + land.int + land.fee + land.eq,
       kB: dev + build.int + build.fee + build.eq,

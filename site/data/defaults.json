@@ -79,6 +79,8 @@
   "eqInCost": 1,
   "siteMonths": 6,
   "permitMonths": 6,
+  "pbMonths": 12,
+  "pbGsf": 50000,
   "bmSmall": 15,
   "projSmall": 9,
   "bmLarge": 24,
@@ -519,7 +521,17 @@
   "permitMonths": {
    "label": "Permitting (months)",
    "unit": "mo",
-   "note": "Pre-development: zoning and building permits."
+   "note": "Pre-development: zoning and building permits, for projects that do not go to the planning board."
+  },
+  "pbMonths": {
+   "label": "Planning board permitting (months after design)",
+   "unit": "mo",
+   "note": "From Raffi (12/2026): projects that go through the planning board take a year after design. Applies to PUD and special-permit paths and to buildings at or above the size threshold."
+  },
+  "pbGsf": {
+   "label": "Planning board review at or above (gross sf)",
+   "unit": "sf",
+   "note": "GUESS: Article 19 project review special permit at 50,000 gross sf. 0 = by size never."
   },
   "bmSmall": {
    "label": "Construction months, small projects",

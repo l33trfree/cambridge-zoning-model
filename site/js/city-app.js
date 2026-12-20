@@ -19,7 +19,7 @@ function defaults() {
   return {
     scen: clone(CE.DEFAULT_SCENARIOS), city: clone(CE.DEFAULT_CITY), rules: clone(CE.DEFAULT_RULES),
     include: CE.defaultInclude(C.classes), zips: clone(D.zips),
-    g: { tenure: "size", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime },
+    g: { tenure: "size", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime, pbGsf: D.globals.pbGsf, pbMonths: D.globals.pbMonths },
     mapK: "s1",
   };
 }
@@ -37,10 +37,14 @@ function load() {
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
     if (s && s.v < 7 && s.g) delete s.g.tenure; // v7: default tenure is condos, rental over 20 units
+    if (s && s.v < 10 && s.city) { // v10: planning-board year replaces the extra-month guesses
+      for (const u of Object.values(s.city.puds || {})) delete u.months;
+      if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
+    }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
     if (s && s.v < 8 && s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } // v8: $20 at 5-6 stories, $100 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 9) {
+    if (s && s.v >= 1 && s.v <= 10) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -52,7 +56,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 9, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 10, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -150,7 +154,7 @@ function buildControls() {
       ${num("city.limits.hsqCap", "Harvard Square limit, as of right (stories)", "n", [3, 10, 1], "60 ft; 5 stories is a GUESS at ~12 ft a floor.")}
       ${chk("city.limits.hsqSP", "Allow the special permit to 80 ft")}
       ${num("city.limits.hsqSPCap", "Harvard Square limit with special permit (stories)", "n", [3, 12, 1])}
-      ${num("city.limits.hsqSPMonths", "Extra permitting months for that special permit", "n", [0, 24, 1])}
+      ${num("city.limits.hsqSPMonths", "Extra months beyond the planning-board year", "n", [0, 24, 1])}
     </details>
     <details class="grp"><summary>Central Square heights<span class="chg"></span></summary>
       <p class="muted small">Used where a scenario has no Central Square upzoning. Compare the proposals on the Overlays and PUDs tab.</p>
@@ -158,7 +162,7 @@ function buildControls() {
       ${num("city.limits.csqCap", "Today's limit, as of right (stories)", "n", [3, 10, 1], "55 ft, about 5 stories.")}
       ${chk("city.limits.csqSP", "Allow the special permit to 80 ft")}
       ${num("city.limits.csqSPCap", "Limit with special permit (stories)", "n", [3, 12, 1])}
-      ${num("city.limits.csqSPMonths", "Extra permitting months for that special permit", "n", [0, 24, 1])}
+      ${num("city.limits.csqSPMonths", "Extra months beyond the planning-board year", "n", [0, 24, 1])}
       ${num("city.limits.csqCore", "Custom upzoning: core stories (commercial districts)", "n", [4, 30, 1])}
       ${num("city.limits.csqEdge", "Custom upzoning: edge stories (residence districts)", "n", [4, 15, 1])}
       ${num("city.limits.towerPrem", "Extra hard cost over 12 stories ($/gsf)", "usd", [0, 200, 5], "Optional, on top of the over-6-story premium. 0 = the over-6 premium covers towers.")}
@@ -172,6 +176,8 @@ function buildControls() {
       ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5])}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
+      ${num("g.pbMonths", "Planning board: permitting months after design", "n", [0, 36, 1], "Applies to PUD and special-permit paths and to buildings at or above the size below; others take 6 months.")}
+      ${num("g.pbGsf", "Planning board review at or above (gross sf)", "sf", [0, 200000, 5000], "GUESS: Article 19 project review at 50,000 sf.")}
       <p class="muted small">Other inputs (soft cost, financing, rents) use the C-1 model's defaults.</p>
     </details>`;
   markGroups();
@@ -364,7 +370,7 @@ function renderPudRules() {
   }
   const names = Object.keys(st.city.puds).filter((k) => used.has(k)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const n = (k, f, step = 1) => `<input type="number" id="u-${k}-${f}" data-u="${k}" data-f="${f}" step="${step}" value="${st.city.puds[k][f]}" aria-label="${esc(k)} ${f}">`;
-  $("#uTable").innerHTML = `<thead><tr><th>PUD</th><th>On</th><th>Parcels</th><th>Parcels at least the site size</th><th>Stories by special permit</th><th>Minimum site (sf)</th><th>Extra permitting months</th><th>Built via PUD (base / S1 / S2)</th><th>Source</th></tr></thead><tbody>
+  $("#uTable").innerHTML = `<thead><tr><th>PUD</th><th>On</th><th>Parcels</th><th>Parcels at least the site size</th><th>Stories by special permit</th><th>Minimum site (sf)</th><th>Months beyond the planning-board year</th><th>Built via PUD (base / S1 / S2)</th><th>Source</th></tr></thead><tbody>
     ${names.map((k) => { const u = used.get(k), r = st.city.puds[k]; return `<tr><td>${esc(k)}</td><td><input type="checkbox" id="u-${k}-on" data-u="${k}" data-f="on" ${r.on ? "checked" : ""} aria-label="${esc(k)} on"></td><td>${fmt.int(u.n)}</td><td>${fmt.int(u.big)}</td><td>${n(k, "hi")}</td><td>${n(k, "min", 5000)}</td><td>${n(k, "months")}</td><td>${u.via.join(" / ")}</td><td class="small ${/GUESS/.test(r.src) ? "guess" : ""}">${esc(r.src)}</td></tr>`; }).join("")}</tbody>`;
 }
 
