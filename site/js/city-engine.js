@@ -245,7 +245,7 @@ export function evalCity(C, ctx, sc, only = null) {
   const n = C.n;
   const o = {
     ok: new Uint8Array(n), viable: new Uint8Array(n), units: new Int32Array(n), izUnits: new Float32Array(n),
-    stories: new Int8Array(n), gsf: new Float64Array(n), poc: new Float32Array(n), profit: new Float64Array(n), abated: new Uint8Array(n),
+    stories: new Int8Array(n), gsf: new Float64Array(n), poc: new Float32Array(n), profit: new Float64Array(n), abated: new Uint8Array(n), rental: new Uint8Array(n),
     pud: new Uint8Array(n), capped: new Uint8Array(n), upz: new Uint8Array(n),
   };
   for (let i = 0; i < n; i++) {
@@ -281,13 +281,14 @@ export function evalCity(C, ctx, sc, only = null) {
       o.izUnits[i] = c.units * (c.izShare || 0);
       o.abated[i] = (c.tall ? lot.upHi : lot.upLo) > 1 ? 1 : 0;
       o.pud[i] = viaPud === 1 ? 1 : 0;
+      o.rental[i] = c.tenure === "rental" ? 1 : 0;
     }
   }
   return o;
 }
 
 export function totals(C, ev, mask = null) {
-  const t = { parcels: 0, viable: 0, units: 0, netUnits: 0, izUnits: 0, tall: 0, gsf: 0, abated: 0, pud: 0, pudUnits: 0, capped: 0 };
+  const t = { parcels: 0, viable: 0, units: 0, netUnits: 0, izUnits: 0, tall: 0, gsf: 0, abated: 0, pud: 0, pudUnits: 0, capped: 0, rentalUnits: 0, condoUnits: 0, rental: 0 };
   for (let i = 0; i < C.n; i++) {
     if (!ev.ok[i] || (mask && !mask(i))) continue;
     t.parcels++;
@@ -297,6 +298,7 @@ export function totals(C, ev, mask = null) {
     t.viable++; t.units += ev.units[i]; t.netUnits += ev.units[i] - C.units0[i]; t.izUnits += ev.izUnits[i]; t.gsf += ev.gsf[i];
     if (ev.stories[i] > 4) t.tall++;
     if (ev.abated[i]) t.abated++;
+    if (ev.rental[i]) { t.rental++; t.rentalUnits += ev.units[i]; } else t.condoUnits += ev.units[i];
   }
   t.izUnits = Math.round(t.izUnits);
   return t;

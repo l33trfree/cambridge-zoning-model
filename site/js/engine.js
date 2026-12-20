@@ -410,7 +410,7 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       unitsLost: 0, unitsLostPropEnvelope: 0, unitsGained: 0, unitsCur: 0, unitsProp: 0,
       gsfCur: 0, gsfProp: 0, gsfLost: 0, nsfCur: 0, nsfProp: 0, capCur: 0, capProp: 0,
       unitsCapCur: 0, unitsCapProp: 0,
-      sixCur: 0, sixProp: 0, addCur: 0, addProp: 0, unitsAddCur: 0, unitsAddProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0, rentalCur: 0, rentalProp: 0,
+      sixCur: 0, sixProp: 0, addCur: 0, addProp: 0, unitsAddCur: 0, unitsAddProp: 0, excluded: 0, unbuildableCur: 0, unbuildableProp: 0, rentalCur: 0, rentalProp: 0, rentalUnitsCur: 0, rentalUnitsProp: 0,
     };
     for (let i = 0; i < P.n; i++) {
       if (!inc[i]) { st[i] = STATUS.EXCLUDED; s.excluded++; continue; }
@@ -420,8 +420,8 @@ export function compare(P, p, a = p.scenarios.current, b = p.scenarios.proposed,
       if (B.fp[i] <= 0) s.unbuildableProp++;
       s.capCur += ca.gsf[i]; s.capProp += cb.gsf[i];
       s.unitsCapCur += ca.units[i]; s.unitsCapProp += cb.units[i];
-      if (vA && ca.rental[i]) s.rentalCur++;
-      if (vB && cb.rental[i]) s.rentalProp++;
+      if (vA && ca.rental[i]) { s.rentalCur++; s.rentalUnitsCur += ca.units[i]; }
+      if (vB && cb.rental[i]) { s.rentalProp++; s.rentalUnitsProp += cb.units[i]; }
       if (vA) {
         s.viableCur++; s.unitsCur += ca.units[i]; s.gsfCur += ca.gsf[i]; s.nsfCur += ca.nsf[i];
         if (ca.add[i]) { s.addCur++; s.unitsAddCur += ca.units[i]; } else if (ca.stories[i] === hi) s.sixCur++;

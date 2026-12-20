@@ -284,7 +284,7 @@ function renderHeader() {
   $("#finding").innerHTML = `With these inputs, the proposal leaves <b>${fmt.int(s.viableProp)}</b> of ${fmt.int(s.included)} included C-1 parcels viable for ${{ size: "condo or (over " + (p.globals.rentalOver ?? 20) + " units) rental", condo: "condo", rental: "rental", best: "condo or rental" }[TEN()]} redevelopment, ${dv < 0 ? "down" : dv > 0 ? "up" : "unchanged"} from <b>${fmt.int(s.viableCur)}</b> under current zoning — <b>${fmt.int(Math.abs(du))} ${du <= 0 ? "fewer" : "more"} units</b> on viable parcels (current zoning at ${fmt.pct(caseIZ(BK()))} inclusionary; proposal under Case ${caseKey}, ${fmt.pct(caseIZ(caseKey))} inclusionary on 6-story buildings).`;
   const figs = [
     ["Viable parcels, proposed", fmt.int(s.viableProp), `vs ${fmt.int(s.viableCur)} now · ${delta(s.viableCur, s.viableProp)}`],
-    ["Units on viable parcels", fmt.int(s.unitsProp), `vs ${fmt.int(s.unitsCur)} · ${delta(s.unitsCur, s.unitsProp)}`],
+    ["Units on viable parcels", fmt.int(s.unitsProp), `vs ${fmt.int(s.unitsCur)} · ${delta(s.unitsCur, s.unitsProp)}<br>${fmt.int(s.unitsProp - s.rentalUnitsProp)} condo · ${fmt.int(s.rentalUnitsProp)} rental (now ${fmt.int(s.unitsCur - s.rentalUnitsCur)} · ${fmt.int(s.rentalUnitsCur)})`],
     ["Developable gross sf", fmt.sf(s.gsfProp), `vs ${fmt.sf(s.gsfCur)} · ${delta(s.gsfCur, s.gsfProp, fmt.sf)}`],
     [TEN() === "condo" ? "Net saleable sf" : TEN() === "rental" ? "Net rentable sf" : "Net saleable + rentable sf", fmt.sf(s.nsfProp), `vs ${fmt.sf(s.nsfCur)} · ${delta(s.nsfCur, s.nsfProp, fmt.sf)}`],
     ["Parcels lost / gained", `${fmt.int(s.lost)} / ${fmt.int(s.gained)}`, `${fmt.int(s.unitsLost)} units on lost parcels`],
