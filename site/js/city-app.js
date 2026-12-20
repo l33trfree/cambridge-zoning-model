@@ -1,4 +1,5 @@
 import * as CE from "./city-engine.js";
+import * as E from "./engine.js";
 import { fmt, esc } from "./charts.js";
 import { ask, PRESETS } from "./city-ask.js";
 
@@ -619,7 +620,76 @@ function detail(i) {
   return `<div class="detail"><div class="hd"><h3>${esc(C.addr[i] || "(no address)")}</h3><span class="muted small">GIS ID ${esc(C.id[i])}</span></div>
     <p class="small">${esc(z)} (${esc(CE.FAMILIES[R.fam] || "")}${C.zshare[i] < 0.95 ? `, ${fmt.pct(C.zshare[i])} of the lot; split-zoned` : ""})${ov.length ? ` · overlays: ${ov.map(esc).join(", ")}` : ""}${pud ? ` · ${esc(pud)}` : ""}<br>
     ${esc(C.classes[C.cls[i]])} · lot ${fmt.int(C.area[i])} sf (${C.w[i]} × ${C.d[i]} ft) · assessed ${fmt.usd(C.av[i])} · ${fmt.int(C.units0[i])} existing units${C.yr[i] ? ` · built ${C.yr[i]}` : ""}</p>
-    <div class="scroll"><table class="data mini"><thead><tr><th>Scenario</th><th>Result</th><th>Profit</th><th>Profit on cost</th></tr></thead><tbody>${SK.map((k) => `<tr><td>${esc(st.scen[k].short)}</td>${cell(k)}</tr>`).join("")}</tbody></table></div></div>`;
+    <div class="scroll"><table class="data mini"><thead><tr><th>Scenario</th><th>Result</th><th>Profit</th><th>Profit on cost</th></tr></thead><tbody>${SK.map((k) => `<tr><td>${esc(st.scen[k].short)}</td>${cell(k)}</tr>`).join("")}</tbody></table></div>
+    ${proFormaTable(i)}</div>`;
+}
+/**
+ * Development cost, revenue and viability for one parcel under each scenario: the building each scenario picks
+ * (its best height and tenure, viable or not), re-run through the engine so every line matches the result above.
+ */
+function proFormaTable(i) {
+  const cols = SK.map((k) => {
+    const P = CE.evalParcel(C, run.ctx, st.scen[k], i);
+    if (!P) return null;
+    const t = P.tries.find((x) => x.pf.cases.A === P.c) || P.tries[0], pf = t.pf, c = P.c, g = t.g;
+    const cp = c.tall ? t.cpHi : t.cp, share = c.gsf > 0 ? (c.comGsf || 0) / c.gsf : 0;
+    const stk = c.gsf > 0 ? E.costStack(P.lot.land, c.gsf, c.units, cp, share) : null;
+    const rental = c.tenure === "rental";
+    const ro = rental ? (c.tall ? c.r6 || pf.rental.A.r6 : pf.rlo) : null;
+    const mkt = c.tall ? pf.hi.mkt : pf.lo.mkt, com = c.tall ? pf.hi.com : pf.lo.com;
+    return { k, P, pf, c, g, cp, stk, rental, ro, mkt, com, izLoss: !rental && c.tall ? mkt * (c.izShare || 0) * g.izDisc : 0,
+      abated: (c.tall ? (rental ? P.lot.upHiR : P.lot.upHi) : rental ? P.lot.upLoR : P.lot.upLo) > 1 };
+  });
+  if (!cols.some(Boolean)) return "";
+  const u = fmt.usd, neg = (v) => (v ? "−" + u(v) : "–");
+  const row = (label, f, cls = "") => {
+    const cells = cols.map((o) => (o && o.c.gsf > 0 && !o.c.add ? f(o) ?? "–" : "–"));
+    return cells.every((v) => v === "–") ? "" : `<tr class="${cls}"><td>${label}</td>${cells.map((v) => `<td>${v}</td>`).join("")}</tr>`;
+  };
+  const sec = (label) => `<tr class="sec"><td colspan="${cols.length + 1}">${label}</td></tr>`;
+  const cOnly = (f) => (o) => (o.rental ? "–" : f(o)), rOnly = (f) => (o) => (o.rental ? f(o) : "–");
+  const testOf = (o) => (o.rental ? (o.g.rentTest === 1 ? `yield on cost ≥ ${fmt.pct(o.g.capRate + o.g.yocSpread, 2)}` : E.testLabel(o.g, o.g.rentHurdle)) : E.testLabel(o.g));
+  const eqLeft = (o) => o.c.cost - o.stk.land - o.stk.hard - o.stk.soft - o.stk.interest - o.stk.fees; // matches the soft-cost-only rental equity rule
+  const note = cols.some((o) => o && o.c.add) ? `<p class="small muted">An addition to the existing building is shown as its totals only.</p>` : "";
+  return `<h4 style="margin:14px 0 6px">Development cost and viability</h4>
+    <div class="scroll"><table class="data mini pf"><thead><tr><th></th>${cols.map((o, j) => `<th>${esc(st.scen[SK[j]].short)}</th>`).join("")}</tr></thead><tbody>
+    ${sec("Building")}
+    ${row("Type", (o) => `${o.rental ? "Rental" : "Condo"}${o.c.tall ? " · taller option" : ""}`)}
+    ${row("Stories (+ basement)", (o) => `${o.c.stories} + ${o.g.bsmt}`)}
+    ${row("Gross sf", (o) => fmt.int(o.c.gsf))}
+    ${row("Commercial sf (ground floor + basement)", (o) => (o.c.comGsf ? fmt.int(o.c.comGsf) : "–"))}
+    ${row("Efficiency", (o) => fmt.pct(E.effFor(o.g, o.c.stories, !o.c.tall)))}
+    ${row("Net residential sf", (o) => fmt.int(o.c.nsf))}
+    ${row("Units (inclusionary)", (o) => `${fmt.int(o.c.units)}${o.c.izShare ? ` (${fmt.int(o.c.units * o.c.izShare)})` : ""}`, "tot")}
+    ${sec("Revenue")}
+    ${row("Condo sales at market", cOnly((o) => u(o.mkt)))}
+    ${row("Inclusionary discount", cOnly((o) => neg(o.izLoss)))}
+    ${row("Commercial space value", (o) => (o.rental ? (o.ro.comNoi ? u(o.ro.comNoi / o.g.comCap) : "–") : o.com ? u(o.com) : "–"))}
+    ${row("Sales cost", cOnly((o) => neg((o.mkt - o.izLoss + o.com) * o.g.saleCost)))}
+    ${row("Gross potential rent", rOnly((o) => u(o.ro.gprMkt)))}
+    ${row("Inclusionary rent loss", rOnly((o) => neg(o.ro.izLoss)))}
+    ${row("Vacancy", rOnly((o) => neg(o.ro.vac)))}
+    ${row("Opex + reserves", rOnly((o) => neg(o.ro.opex)))}
+    ${row("Property tax", rOnly((o) => neg(o.ro.tax)))}
+    ${row("Commercial rent (triple net)", rOnly((o) => (o.ro.comNoi ? u(o.ro.comNoi) : "–")))}
+    ${row("NOI", rOnly((o) => u(o.ro.noi)))}
+    ${row("Net revenue / value after sale cost", (o) => `${u(o.c.rev)}${o.abated ? " (with abatement)" : ""}`, "tot")}
+    ${sec("Development cost")}
+    ${row("Land (assessed value)", (o) => u(o.stk.land))}
+    ${row("Hard cost", (o) => `${u(o.stk.hard)} <small>($${fmt.int(o.stk.hard / o.c.gsf)}/gsf)</small>`)}
+    ${row("Soft cost", (o) => `${u(o.stk.soft)} <small>($${fmt.int(o.stk.soft / o.c.gsf)}/gsf)</small>`)}
+    ${row("Interest", (o) => u(o.stk.interest))}
+    ${row("Debt fees", (o) => u(o.stk.fees))}
+    ${row(`Equity return (SOFR + spread, ${fmt.pct(E.eqRate(run.ctx.p.globals), 1)}/yr)`, (o) => `${u(eqLeft(o))}${o.rental && o.g.rentEqSoftOnly ? " <small>(soft costs only)</small>" : ""}`)}
+    ${row("Total cost", (o) => u(o.c.cost), "tot")}
+    ${row("Months: studies + permit + build + sell", (o) => { const m = o.stk.months; return m ? `${m.site}+${m.permit}+${Math.round(m.build)}+${Math.round(m.sell)} = ${Math.round(m.total)}` : "–"; })}
+    ${sec("Result")}
+    ${row("Profit", (o) => u(o.c.profit))}
+    ${row("Profit on cost", (o) => fmt.pct(o.c.poc, 1), "tot")}
+    ${row("Yield on cost", rOnly((o) => fmt.pct(o.ro.yoc, 2)))}
+    ${row("Passes the test", (o) => (o.c.viable ? "<b>Yes</b>" : "No"), "tot")}
+    </tbody></table></div>
+    <p class="small muted">Test: ${[...new Set(cols.filter(Boolean).map((o) => `${o.rental ? "rentals" : "condos"}, ${testOf(o).replace(/^P/, "p")}`))].map(esc).join("; ")}. Profit is after interest, fees and the equity return.</p>${note}`;
 }
 const PER = 50;
 function filtered() {
