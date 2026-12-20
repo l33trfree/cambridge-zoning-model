@@ -46,10 +46,11 @@ function load() {
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
     }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
+    if (s && s.v < 15) { for (const z in s.zips || {}) delete s.zips[z].rent; if (s.city?.massCom) delete s.city.massCom.f1; } // v15: 700 sf rental units (rents scaled), 50% ground-floor commercial
     if (s && s.v < 14 && s.scen?.s1) delete s.scen.s1.name; // v14: Scenario 1's 10% inclusionary in corridors only
     if (s && s.v < 13) { if (s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } if (s.g) { delete s.g.hard; delete s.g.hardCut; } } // v13: $355 up to 4 stories, $385 at 5-6, $450 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 14) {
+    if (s && s.v >= 1 && s.v <= 15) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -62,7 +63,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 14, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 15, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -188,7 +189,7 @@ function buildControls() {
       <p class="muted small">Areas (every parcel in the overlay, whatever its district):</p>
       <div class="classes">${Object.entries(CE.CORRIDOR_AREAS).map(([k, a]) => `<label><input type="checkbox" data-fam="${k}" data-list="city.corridorAreas" ${get("city.corridorAreas").includes(k) ? "checked" : ""}> ${esc(a.label)}</label>`).join("")}</div></details>
     <details class="grp"><summary>Ground-floor commercial: Mass Ave, Harvard Sq to Porter Sq<span class="chg"></span></summary>
-      ${chk("city.massCom.on", "Commercial tenants on the ground floor", "Parcels with a Massachusetts Ave street number in the range below: part of the first floor and basement is leased to shops or offices instead of housing.")}
+      ${chk("city.massCom.on", "Commercial tenants on the ground floor", "Parcels with a Massachusetts Ave street number in the range below: part of the first floor and basement is leased to shops or offices instead of housing. The rest of the first floor is lobby, loading and trash; the rest of the basement is bike parking and mechanical space, with no apartments.")}
       ${num("city.massCom.lo", "Mass Ave street numbers from", "n", [1000, 2000, 10], "1400 ≈ Harvard Square.")}
       ${num("city.massCom.hi", "Mass Ave street numbers to", "n", [1000, 2500, 10], "1880 ≈ Porter Square.")}
       ${num("city.massCom.f1", "Share of the first floor that is commercial", "pct", [0, 1, 0.05])}

@@ -166,7 +166,7 @@ export const CORRIDOR_AREAS = {
 // Ground-floor commercial on Mass Ave between Harvard Square and Porter Square: on parcels with a Massachusetts Ave
 // street number from lo to hi, f1 of the first floor and fb of the basement are leased to commercial tenants triple net
 // at rent $/sf a year, valued at cap, built at hard $/gsf (instead of the residential hard cost).
-export const MASS_COM = { on: true, lo: 1400, hi: 1880, f1: 0.8, fb: 0.5, hard: 250, rent: 65, cap: 0.065 };
+export const MASS_COM = { on: true, lo: 1400, hi: 1880, f1: 0.5, fb: 0.5, hard: 250, rent: 65, cap: 0.065 };
 /** Massachusetts Ave street number of an address ("1637-1653 Massachusetts Ave" -> 1637), or null. */
 export function massAveNo(addr) {
   const m = /^(\d+)[A-Z]?(?:-\d+[A-Z]?)?\s+Mass(?:achusetts)?\.?\s+Ave/i.exec(addr || "");
@@ -294,11 +294,20 @@ export function evalParcel(C, ctx, sc, i, opts = {}) {
   const pf0 = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi });
   const tries = [{ h: su.hi, g, cp, cpHi, pf: pf0 }];
   let c = pf0.cases.A, viaPud = 0;
+  // every height between the base and the district maximum: a developer builds whichever pays best
+  // (e.g. 6 stories, under the high-rise cost jump, where 12 are allowed)
+  for (let h = su.lo + 1; h < su.hi; h++) {
+    const d2 = districtG(ctx, su.lo, h, su.lotThresh, su.iz, su.months, su.pb);
+    const pf2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi });
+    tries.push({ h, g: d2.g, cp: d2.cp, cpHi: d2.cpHi, pf: pf2 });
+    const c2 = pf2.cases.A;
+    if (c2.tall && ((c2.viable && !c.viable) || (c2.viable === c.viable && c2.profit > c.profit))) c = c2;
+  }
   if (su.pud) {
     // PUD special permit or Central Square upzoning: the taller inclusionary option may go UP TO the new height,
     // so try today's height, the new maximum and common steps between, and keep the best.
     const hs = new Set([su.pud.hi]);
-    for (const h of [6, 8, 10, 12, 15, 18, 22, 25, 30]) if (h > su.hi && h < su.pud.hi) hs.add(h);
+    for (let h = su.hi + 1; h < su.pud.hi; h++) hs.add(h);
     for (const h of hs) {
       const d2 = districtG(ctx, su.lo, h, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months, su.pud.pb);
       const pf2 = E.proForma(lot, su.env, d2.g, { cp: d2.cp, cpHi: d2.cpHi, sHi: su.sHi });

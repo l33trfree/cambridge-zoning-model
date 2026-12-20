@@ -68,7 +68,8 @@ export function effFor(g, stories, small, large = 0) {
 
 /**
  * Physical building for one height: gross sf, size test, efficiency, units at a given unit size.
- * com = {f1, fb}: that share of the ground floor and of the basement is commercial space (comGsf), not housing.
+ * com = {f1, fb}: that share of the ground floor and of the basement is commercial space (comGsf); the rest of the
+ * basement holds bike parking and mechanical space, so a building with commercial space has no basement housing.
  */
 function building(fp, stories, unitNsf, g, ok, forceSmall = false, com = null) {
   const large = !forceSmall && (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
@@ -76,9 +77,10 @@ function building(fp, stories, unitNsf, g, ok, forceSmall = false, com = null) {
   const eff = g.effByStories ? effFor(g, stories) : forceSmall ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
   const gsf = ok ? fp * (stories + g.bsmt) : 0;
   const comGsf = ok && com ? fp * (com.f1 + com.fb * g.bsmt) : 0;
-  return { fp: ok ? fp : 0, gsf, large, eff, units: INT((gsf - comGsf) * eff / unitNsf),
-    nsfA: ok ? fp * eff * (stories - (com ? com.f1 : 0)) : 0, nsfB: ok ? fp * eff * g.bsmt * (1 - (com ? com.fb : 0)) : 0,
-    comGsf, comShare: gsf > 0 ? comGsf / gsf : 0 };
+  const resGsf = ok ? (com ? fp * (stories - com.f1) : gsf) : 0;
+  return { fp: ok ? fp : 0, gsf, large, eff, units: INT(resGsf * eff / unitNsf),
+    nsfA: ok ? fp * eff * (stories - (com ? com.f1 : 0)) : 0, nsfB: ok && !com ? fp * eff * g.bsmt : 0,
+    comGsf, resGsf, comShare: gsf > 0 ? comGsf / gsf : 0 };
 }
 
 /** Itemized development (soft) cost per gross sf, excluding financing. */
@@ -350,7 +352,7 @@ export function proForma(lot, s, g, opts = {}) {
       stories: tall ? g.storiesHi : g.storiesLo,
       units: tall ? units6 : units4,
       gsf: tall ? g6 : g4,
-      nsf: (tall ? g6 - b6.comGsf : g4 - b4.comGsf) * (tall ? e6 : e4),
+      nsf: (tall ? b6.resGsf : b4.resGsf) * (tall ? e6 : e4),
       comGsf: tall ? b6.comGsf : b4.comGsf,
       poc,
       viable: (tall ? fpH > 0 : fp > 0) && poc >= reqPoc(tall ? cost6 : cost4, g) ? 1 : 0,
@@ -371,7 +373,7 @@ export function proForma(lot, s, g, opts = {}) {
     rental[k] = {
       tenure: "rental", r6, poc6: r6.poc, tall: rtall,
       stories: rtall ? g.storiesHi : g.storiesLo,
-      units: rbb.units, gsf: rbb.gsf, nsf: (rbb.gsf - rbb.comGsf) * rbb.eff, comGsf: rbb.comGsf,
+      units: rbb.units, gsf: rbb.gsf, nsf: rbb.resGsf * rbb.eff, comGsf: rbb.comGsf,
       poc: rr.poc, yoc: rr.yoc, noi: rr.noi, value: rr.value,
       viable: (rtall ? fpH > 0 : fp > 0) && rr.pass ? 1 : 0,
       izShare: rtall ? iz[k] : 0,
@@ -383,11 +385,11 @@ export function proForma(lot, s, g, opts = {}) {
     // size rule: each height is a rental if its condo version has more than bigN units, condos otherwise;
     // then the better of the two heights, as in "best"
     const rev6k = c.rev6 ?? (mkt6 * (1 - iz[k] * g.izDisc) + com6) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
-    const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: (g4 - b4.comGsf) * e4, comGsf: b4.comGsf, poc: poc4,
+    const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: b4.resGsf * e4, comGsf: b4.comGsf, poc: poc4,
       viable: fp > 0 && poc4 >= reqPoc(cost4, g) ? 1 : 0, izShare: 0, profit: rev4 - cost4, cost: cost4, rev: rev4, add: 0 };
-    const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: (g6 - b6.comGsf) * e6, comGsf: b6.comGsf, poc: poc6k,
+    const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: b6.resGsf * e6, comGsf: b6.comGsf, poc: poc6k,
       viable: fpH > 0 && g6 > 0 && poc6k >= reqPoc(cost6, g) ? 1 : 0, izShare: iz[k], profit: rev6k - cost6, cost: cost6, rev: rev6k, add: 0 };
-    const rOpt = (rb, ro, tall) => ({ tenure: "rental", tall, stories: tall ? g.storiesHi : g.storiesLo, units: rb.units, gsf: rb.gsf, nsf: (rb.gsf - rb.comGsf) * rb.eff, comGsf: rb.comGsf,
+    const rOpt = (rb, ro, tall) => ({ tenure: "rental", tall, stories: tall ? g.storiesHi : g.storiesLo, units: rb.units, gsf: rb.gsf, nsf: rb.resGsf * rb.eff, comGsf: rb.comGsf,
       poc: ro.poc, yoc: ro.yoc, noi: ro.noi, value: ro.value, viable: (tall ? fpH > 0 : fp > 0) && rb.gsf > 0 && ro.pass ? 1 : 0,
       izShare: tall ? iz[k] : 0, profit: ro.profit, cost: ro.cost, rev: ro.rev });
     const lo = units4 > bigN ? rOpt(rb4, r4, false) : cLo;

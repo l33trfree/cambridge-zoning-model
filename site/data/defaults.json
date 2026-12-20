@@ -45,7 +45,7 @@
   "hurdle": 0.15,
   "tenure": "size",
   "rentalOver": 20,
-  "rentUnitNsf": 850,
+  "rentUnitNsf": 700,
   "bsmtRentDisc": 0.25,
   "izRentDisc": 0.45,
   "vacancy": 0.05,
@@ -111,27 +111,27 @@
   "02138": {
    "above": 1150.0,
    "below": 700.0,
-   "rent": 4300
+   "rent": 3550
   },
   "02139": {
    "above": 1100.0,
    "below": 650.0,
-   "rent": 4100
+   "rent": 3375
   },
   "02140": {
    "above": 1100.0,
    "below": 650.0,
-   "rent": 3900
+   "rent": 3200
   },
   "02141": {
    "above": 1100.0,
    "below": 650.0,
-   "rent": 3900
+   "rent": 3200
   },
   "02142": {
    "above": 1100.0,
    "below": 650.0,
-   "rent": 4300
+   "rent": 3550
   }
  },
  "include": {
@@ -372,7 +372,7 @@
   "rentUnitNsf": {
    "label": "Rental average unit size (net sf)",
    "unit": "sf",
-   "note": "GUESS: rental units run smaller than the 1,200 sf condo default. Drives rental unit count, opex and the 10-unit test."
+   "note": "From Raffi (12/20/2026): 700 sf average, as at 1740 Mass Ave (71 units averaging ~700 nsf). Rents per unit were scaled by 700/850 so rent per sf is unchanged."
   },
   "bsmtRentDisc": {
    "label": "Basement (garden-level) rent discount",
