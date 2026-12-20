@@ -156,7 +156,7 @@ export const DEFAULT_SCENARIOS = {
   s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "iz", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 export const DEFAULT_CITY = {
-  abatement: { full: 20, phase: 0, rate: 5.12, disc: 0.07, growth: 0, capture: 1 },
+  abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0, capture: 1 },
   midHardPrem: 20, // $/gsf added to hard cost for a 5- or 6-story building
   hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
   corridors: ["mas", "cam", "bus"],
