@@ -45,3 +45,6 @@ table.data td small{white-space:nowrap}
 .seg.tenf button{color:var(--ink)}
 .seg.tenf button[aria-checked=true]{background:var(--acc);color:var(--card)}
 .seg.tenf .seglab{color:var(--mut)}
+.mapzoom{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:4px;z-index:4}
+.mapzoom button{width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.mapzoom button:disabled{opacity:.45;cursor:default}

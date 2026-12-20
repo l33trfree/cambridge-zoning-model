@@ -7,7 +7,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const LS = "c1city:v1";
 
 let C, D, SH, run, st, DEF;
-const ui = { page: 0, q: "", zone: "", status: "", sel: -1, mapShow: { 0: false, 1: true, 2: true, 3: true, 4: true }, zones: true, central: true, mapTen: "all" };
+const ui = { page: 0, q: "", zone: "", status: "", sel: -1, mapShow: { 0: false, 1: true, 2: true, 3: true, 4: true }, zones: true, central: true, mapTen: "all", zoom: { z: 1, tx: 0, ty: 0 } };
 const SK = CE.SCEN_KEYS;
 const SCOL = { base: "var(--cur)", s1: "var(--prop)", s2: "var(--c3)" };
 const STATUS_COLORS = { 0: "#8a8f98", 1: "var(--good)", 2: "var(--bad)", 3: "var(--gain)", 4: "var(--none)" };
@@ -426,7 +426,11 @@ function tenOk(i, k) {
   return ui.mapTen === "rental" ? !!rental : !rental;
 }
 const shown = (i) => { const k = stat(i); return ui.mapShow[k] && tenOk(i, k); };
-function renderMap() {
+function renderMap(drawOnly) {
+  if (!drawOnly) renderMapLegend();
+  drawMap();
+}
+function renderMapLegend() {
   $("#mapTitle").textContent = st.mapK === "base" ? "Where redevelopment pencils today" : `Where ${st.scen[st.mapK].short} wins and loses parcels against the baseline`;
   const counts = [0, 0, 0, 0, 0];
   for (let i = 0; i < C.n; i++) { const k = stat(i); if (tenOk(i, k)) counts[k]++; }
@@ -434,6 +438,8 @@ function renderMap() {
   const legend = st.mapK === "base" ? [[1, "Viable"], [4, "Not viable"], [0, "Excluded or no housing"]] : [[1, STATUS_LABEL[1]], [2, STATUS_LABEL[2]], [3, STATUS_LABEL[3]], [4, STATUS_LABEL[4]], [0, STATUS_LABEL[0]]];
   $("#mapLegend").innerHTML = legend.map(([k, l]) => `<label><input type="checkbox" data-ms="${k}" ${ui.mapShow[k] ? "checked" : ""}><i style="background:${STATUS_COLORS[k]}"></i>${l} · ${fmt.int(counts[k])}</label>`).join("") +
     (ui.zones ? `<span class="zkey">${Object.entries(CE.FAMILIES).map(([f, l]) => `<span><i style="background:${FAM_COL[f]}"></i>${esc(l.replace(/ \(.*\)/, ""))}</span>`).join("")}</span>` : "");
+}
+function drawMap() {
   const cv = $("#map"), W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
   if (!W) return;
   cv.width = W * dpr; cv.height = H * dpr;
@@ -447,7 +453,8 @@ function renderMap() {
   const m = mapScale, pad = 14;
   const s = Math.min((W - 2 * pad) / ((m.lo1 - m.lo0) * m.k), (H - 2 * pad) / (m.la1 - m.la0));
   const ox = (W - (m.lo1 - m.lo0) * m.k * s) / 2, oy = (H - (m.la1 - m.la0) * s) / 2;
-  const X = (lon) => ox + (lon - m.lo0) * m.k * s, Y = (lat) => H - oy - (lat - m.la0) * s;
+  const Z = ui.zoom, X = (lon) => (ox + (lon - m.lo0) * m.k * s) * Z.z + Z.tx, Y = (lat) => (H - oy - (lat - m.la0) * s) * Z.z + Z.ty;
+  const rs = Math.sqrt(Math.min(Z.z, 9));
   const poly = (rings) => { ctx.beginPath(); for (const r of rings) r.forEach(([x, y], j) => (j ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); };
   if (ui.zones) {
     ctx.globalAlpha = 0.45;
@@ -460,7 +467,7 @@ function renderMap() {
     ctx.fillStyle = colOf(STATUS_COLORS[k]);
     for (let i = 0; i < C.n; i++) {
       if (stat(i) !== k || !C.lat[i] || !tenOk(i, k)) continue;
-      ctx.beginPath(); ctx.arc(X(C.lon[i]), Y(C.lat[i]), k === 2 || k === 3 ? 2.6 : 1.7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(X(C.lon[i]), Y(C.lat[i]), (k === 2 || k === 3 ? 2.6 : 1.7) * rs, 0, 7); ctx.fill();
     }
   }
   if (ui.central) {
@@ -480,10 +487,60 @@ function nearest(x, y) {
   }
   return best;
 }
+/** Zoom by factor f about canvas point (x, y); clamps to 1×–40× and keeps the city on screen. */
+function zoomAt(f, x, y) {
+  const Z = ui.zoom, cv = $("#map"), W = cv.clientWidth, H = cv.clientHeight;
+  const z = Math.max(1, Math.min(40, Z.z * f)), r = z / Z.z;
+  Z.tx = x - (x - Z.tx) * r; Z.ty = y - (y - Z.ty) * r; Z.z = z;
+  clampPan(W, H);
+}
+function clampPan(W, H) {
+  const Z = ui.zoom;
+  Z.tx = Math.min(0, Math.max(W - W * Z.z, Z.tx)); Z.ty = Math.min(0, Math.max(H - H * Z.z, Z.ty));
+  const cv = $("#map"); cv.style.touchAction = Z.z > 1 ? "none" : "pan-y";
+  cv.style.cursor = Z.z > 1 ? "grab" : "crosshair";
+  $("#mapZoomOut").disabled = $("#mapReset").disabled = Z.z <= 1;
+}
+let drawPending = false;
+const redraw = () => { if (drawPending) return; drawPending = true; requestAnimationFrame(() => { drawPending = false; drawMap(); }); };
 function bindMap() {
   const cv = $("#map"), tip = $("#mapTip");
+  // ---- zoom and pan: wheel, drag, pinch, double-click, buttons
+  const ptrs = new Map(); let moved = 0, pinch = null;
+  const pos = (ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  cv.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const [x, y] = pos(ev); zoomAt(Math.exp(-ev.deltaY * (ev.deltaMode === 1 ? 0.05 : 0.0025)), x, y); tip.style.display = "none"; redraw();
+  }, { passive: false });
+  cv.addEventListener("dblclick", (ev) => { const [x, y] = pos(ev); zoomAt(ev.shiftKey ? 0.5 : 2, x, y); redraw(); });
+  cv.addEventListener("pointerdown", (ev) => {
+    ptrs.set(ev.pointerId, pos(ev)); moved = 0;
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: ui.zoom.z }; }
+    if (ui.zoom.z > 1 || ptrs.size === 2) { cv.setPointerCapture(ev.pointerId); if (ptrs.size === 1) cv.style.cursor = "grabbing"; }
+  });
+  const up = (ev) => { ptrs.delete(ev.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) cv.style.cursor = ui.zoom.z > 1 ? "grab" : "crosshair"; };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("pointermove", (ev) => {
-    if (!mapPts) return;
+    if (!ptrs.has(ev.pointerId)) return;
+    const p = pos(ev), q = ptrs.get(ev.pointerId); ptrs.set(ev.pointerId, p);
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      zoomAt((pinch.z * d) / pinch.d / ui.zoom.z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      ui.zoom.tx += (p[0] - q[0]) / 2; ui.zoom.ty += (p[1] - q[1]) / 2; clampPan(cv.clientWidth, cv.clientHeight);
+      moved = 99; redraw(); return;
+    }
+    if (ui.zoom.z <= 1) return;
+    moved += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]);
+    ui.zoom.tx += p[0] - q[0]; ui.zoom.ty += p[1] - q[1]; clampPan(cv.clientWidth, cv.clientHeight);
+    tip.style.display = "none"; redraw();
+  });
+  const btn = (f) => { zoomAt(f, cv.clientWidth / 2, cv.clientHeight / 2); redraw(); };
+  $("#mapZoomIn").addEventListener("click", () => btn(2));
+  $("#mapZoomOut").addEventListener("click", () => btn(0.5));
+  $("#mapReset").addEventListener("click", () => { ui.zoom = { z: 1, tx: 0, ty: 0 }; clampPan(cv.clientWidth, cv.clientHeight); redraw(); });
+  clampPan(cv.clientWidth, cv.clientHeight);
+  cv.addEventListener("pointermove", (ev) => {
+    if (!mapPts || ptrs.size) return;
     const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, i = nearest(x, y);
     if (i < 0) { tip.style.display = "none"; return; }
     tip.innerHTML = `<div class="th">${esc(C.addr[i] || C.id[i])}</div>${esc(C.zones[C.zone[i]])} · ${fmt.int(C.area[i])} sf · ${STATUS_LABEL[stat(i)]}${(() => { const k = stat(i); if (k < 1 || k > 3) return ""; return ` · ${run.ev[k === 2 ? "base" : st.mapK].rental[i] ? "rental" : "condo"}`; })()}`;
@@ -491,7 +548,7 @@ function bindMap() {
     tip.style.left = Math.min(x + 12, cv.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = y + 12 + "px";
   });
   cv.addEventListener("pointerleave", () => { tip.style.display = "none"; });
-  cv.addEventListener("click", (ev) => { const r = cv.getBoundingClientRect(), i = nearest(ev.clientX - r.left, ev.clientY - r.top); if (i >= 0) $("#mapDetail").innerHTML = detail(i); });
+  cv.addEventListener("click", (ev) => { if (moved > 5) return; const r = cv.getBoundingClientRect(), i = nearest(ev.clientX - r.left, ev.clientY - r.top); if (i >= 0) $("#mapDetail").innerHTML = detail(i); });
   $("#mapLegend").addEventListener("change", (ev) => { const k = ev.target.dataset.ms; if (k != null) { ui.mapShow[k] = ev.target.checked; renderMap(); } });
   $("#mapTen").addEventListener("click", (ev) => { const b = ev.target.closest("[data-mt]"); if (b) { ui.mapTen = b.dataset.mt; renderMap(); } });
   $("#mapZones").addEventListener("change", (ev) => { ui.zones = ev.target.checked; renderMap(); });

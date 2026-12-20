@@ -74,8 +74,9 @@
       <div class="seg tenf" id="mapTen" role="radiogroup" aria-label="Show condo or rental parcels on the map"></div>
       <div class="mapopts"><label class="chk"><input type="checkbox" id="mapZones" checked> Shade zoning districts</label>
         <label class="chk"><input type="checkbox" id="mapCentral" checked> Outline Central Square</label></div>
-      <div class="mapwrap"><canvas id="map" aria-label="Map of Cambridge parcels by status"></canvas><div class="tip" id="mapTip"></div></div>
-      <p class="muted small">Each dot is a parcel at its assessor point, coloured by its status in the scenario picked in the header against the baseline. Tap a dot for its details.</p>
+      <div class="mapwrap"><canvas id="map" aria-label="Map of Cambridge parcels by status"></canvas><div class="tip" id="mapTip"></div>
+        <div class="mapzoom" role="group" aria-label="Map zoom"><button type="button" id="mapZoomIn" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="mapZoomOut" aria-label="Zoom out" title="Zoom out">−</button><button type="button" id="mapReset" aria-label="Show the whole city" title="Show the whole city">⤢</button></div></div>
+      <p class="muted small">Each dot is a parcel at its assessor point, coloured by its status in the scenario picked in the header against the baseline. Tap a dot for its details. Scroll, pinch or double-click to zoom (shift + double-click zooms out); drag to move around once zoomed in.</p>
       <div id="mapDetail"></div>
     </section>
 
