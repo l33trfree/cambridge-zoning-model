@@ -265,7 +265,7 @@ export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const egi = gpr - vac;
   const ro = rentOps(g, egi, b.units), comNoi = (b.comGsf || 0) * (g.comRent || 0); // commercial rent is triple net
   const { opex, tax } = ro, noi = ro.noi + comNoi, value = ro.value + (comNoi ? comNoi / g.comCap : 0);
-  const rev = value * (1 - g.rentSaleCost) * up;
+  const rev = value * (1 - g.rentSaleCost) * abUp(up, value, lot);
   let cost = totalCost(lot.land, b.gsf, b.units, cp, b.comShare || 0);
   if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf, b.comShare || 0); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
@@ -302,6 +302,16 @@ export function additionOption(lot, s, g, fpLo, cp) {
 }
 
 /**
+ * Tax-abatement uplift on a building's value (citywide view). u = 1 + the abatement's worth as a share of value if the
+ * whole bill were abated. With lot.abAv set, only the tax on value above the existing assessed value is abated, so the
+ * uplift shrinks to (u - 1) x (1 - abAv / value) and is nothing where the new building is worth no more than today's.
+ */
+export function abUp(u, value, lot) {
+  if (!(u > 1) || lot.abAv == null) return u;
+  return value > 0 ? 1 + (u - 1) * Math.max(0, 1 - lot.abAv / value) : 1;
+}
+
+/**
  * Full pro forma for one lot under one scenario. The condo part mirrors columns V..CM of the
  * workbook exactly; the rental part is an added income-approach pro forma.
  * lot = {w, d, area, land, pa, pb, rent}. g.tenure picks which result "cases" reports.
@@ -324,8 +334,9 @@ export function proForma(lot, s, g, opts = {}) {
   const b4 = building(fp4, g.storiesLo, g.unitNsf, g, true, cap, com);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
   const cost4 = totalCost(lot.land, g4, units4, cp, b4.comShare);
-  const mkt4 = (com ? b4.nsfA * lot.pa + b4.nsfB * lot.pb : fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb)) * upLo;
-  const com4 = comValue(b4, g) * upLo;
+  const mkt4r = com ? b4.nsfA * lot.pa + b4.nsfB * lot.pb : fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb), com4r = comValue(b4, g);
+  const u4 = abUp(upLo, mkt4r + com4r, lot);
+  const mkt4 = mkt4r * u4, com4 = com4r * u4;
   const rev4 = (mkt4 + com4) * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
   const b6 = building(fpH, g.storiesHi, g.unitNsf, g, ok6, false, com);
@@ -333,8 +344,11 @@ export function proForma(lot, s, g, opts = {}) {
   // the taller option carries its own height premium (5-6 stories: g.midHardPrem; above 6: g.hiHardPrem)
   const cpH = opts.cpHi || (heightPrem(g, g.storiesHi) === heightPrem(g, g.storiesLo) ? cp : costParamsAt(g, g.storiesHi));
   const cost6 = totalCost(lot.land, g6, units6, cpH, b6.comShare);
-  const mkt6 = ok6 ? (com ? b6.nsfA * lot.pa + b6.nsfB * lot.pb : fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb)) * upHi : 0;
-  const com6 = ok6 ? comValue(b6, g) * upHi : 0; // commercial value: no inclusionary discount
+  const mkt6r = ok6 ? (com ? b6.nsfA * lot.pa + b6.nsfB * lot.pb : fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb)) : 0;
+  const com6r = ok6 ? comValue(b6, g) : 0; // commercial value: no inclusionary discount
+  // abatement uplift for the taller option depends on its value after the inclusionary discount, so per case
+  const u6 = (izk) => abUp(upHi, mkt6r * (1 - izk * g.izDisc) + com6r, lot);
+  const mkt6 = mkt6r * u6(g.izA), com6 = com6r * u6(g.izA);
 
   // ---- rental (same envelope, rental unit size)
   const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap, com);
@@ -348,7 +362,7 @@ export function proForma(lot, s, g, opts = {}) {
   const condo = {}, rental = {}, best = {}, size = {};
   const bigN = g.rentalOver ?? 20; // "size" tenure: a building with more than this many units is a rental, otherwise condos
   for (const k of CASES) {
-    const rev6 = (mkt6 * (1 - iz[k] * g.izDisc) + com6) * (1 - g.saleCost);
+    const rev6 = (mkt6r * (1 - iz[k] * g.izDisc) + com6r) * u6(iz[k]) * (1 - g.saleCost);
     const poc6 = g6 > 0 ? (rev6 - cost6) / cost6 : -1;
     const tall = poc6 > poc4;
     const poc = Math.max(poc4, poc6);
@@ -389,7 +403,7 @@ export function proForma(lot, s, g, opts = {}) {
 
     // size rule: each height is a rental if its condo version has more than bigN units, condos otherwise;
     // then the better of the two heights, as in "best"
-    const rev6k = c.rev6 ?? (mkt6 * (1 - iz[k] * g.izDisc) + com6) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
+    const rev6k = c.rev6 ?? (mkt6r * (1 - iz[k] * g.izDisc) + com6r) * u6(iz[k]) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
     const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: b4.resGsf * e4, comGsf: b4.comGsf, poc: poc4,
       viable: fp > 0 && poc4 >= reqPoc(cost4, g) ? 1 : 0, izShare: 0, profit: rev4 - cost4, cost: cost4, rev: rev4, add: 0 };
     const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: b6.resGsf * e6, comGsf: b6.comGsf, poc: poc6k,

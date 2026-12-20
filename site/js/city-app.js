@@ -165,7 +165,8 @@ function buildControls() {
   $("#groups").innerHTML = `
     ${scenGroup("s1", true)}${scenGroup("s2", true)}${scenGroup("base", false)}
     <details class="grp"><summary>Tax abatement terms<span class="chg"></span></summary>
-      ${num("city.abatement.full", "Years fully abated", "n", [0, 40, 1], "Abates the whole tax bill: land, existing and new value.")}
+      ${chk("city.abatement.aboveExisting", "Abate only the value above today's assessment", "The existing assessed value (land and building) keeps paying tax; only the added value is abated. Off: the whole tax bill is abated.")}
+      ${num("city.abatement.full", "Years fully abated", "n", [0, 40, 1])}
       ${num("city.abatement.phase", "Years phasing out after that", "n", [0, 20, 1], "Linear: e.g. 3 years at 75%, 50%, 25%.")}
       ${num("city.abatement.rate", "Tax rate ($ per $1,000 of value)", "n", [3, 15, 0.01], "FY2027 residential median $5.12.")}
       ${num("city.abatement.disc", "Discount rate", "pct", [0.03, 0.12, 0.005])}
@@ -269,7 +270,7 @@ function abIZ() { const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || O
 function syncDerived() {
   const v = CE.abatementValue(st.city.abatement), eq = abIZ();
   const net = (k) => `${st.scen[k].short} ${fmt.pct(st.scen[k].iz)} → net ${fmt.pct(st.scen[k].iz - eq.condo, 1)}`;
-  $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value, paying for about <b>${fmt.pct(eq.condo, 1)}</b> inclusionary on condos (${fmt.pct(eq.rental, 1)} on rentals). Net inclusionary cost on abated condos: ${net("s1")}; ${net("s2")}.`;
+  $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value${st.city.abatement.aboveExisting === false ? "" : " if the whole bill were abated; less on each parcel, since only value above today's assessment is abated"}, paying for about <b>${fmt.pct(eq.condo, 1)}</b> inclusionary on condos (${fmt.pct(eq.rental, 1)} on rentals). Net inclusionary cost on abated condos: ${net("s1")}; ${net("s2")}.`;
 }
 
 // What-if: building permit fees cut by city.permitWhatIf, run after the main results so the page stays responsive
@@ -385,7 +386,7 @@ function renderScenarios() {
     return [
       s.izWhere === "corridors" ? `Inclusionary ${fmt.pct(s.iz)} on the taller option in corridors, ${fmt.pct(st.scen.base.iz)} everywhere else (including C-1)` : `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
       s.cdd ? `CDD setback amendments in ${st.city.cddFams.map((f) => CE.FAMILIES[f]).join(", ")}${s.izExempt ? ", with inclusionary projects exempt" : ""}` : "Today's setbacks",
-      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), ${st.city.abatement.full} years full${st.city.abatement.phase ? ` + ${st.city.abatement.phase} phasing out` : ""}, worth ${fmt.pct(CE.abatementValue(st.city.abatement), 1)} of value (about ${fmt.pct(abIZ().condo, 1)} inclusionary on condos)`,
+      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), ${st.city.abatement.full} years full${st.city.abatement.phase ? ` + ${st.city.abatement.phase} phasing out` : ""}, ${st.city.abatement.aboveExisting === false ? "whole tax bill" : "on value above today's assessment"}, worth up to ${fmt.pct(CE.abatementValue(st.city.abatement), 1)} of value (about ${fmt.pct(abIZ().condo, 1)} inclusionary on condos)`,
       s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",
       s.side33 ? "Side setbacks 3 + 3 ft" : null,
       s.csq && s.csq !== "none" ? `Central Square upzoning: ${CE.CSQ_OPTIONS[s.csq].label}` : null,

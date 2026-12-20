@@ -111,7 +111,7 @@ export function defaultInclude(classes) { const o = {}; for (const c of classes)
 
 // ------------------------------------------------------------------ tax abatement
 /**
- * Value of a property-tax abatement as a share of the building's value: the whole tax bill (land, existing
+ * Value of a property-tax abatement as a share of the building's value if the whole tax bill (land, existing
  * and new value) at a.rate per $1,000, abated in full for a.full years then phasing out linearly over a.phase
  * years, growing a.growth a year, discounted at a.disc, times the share buyers or investors pay for (a.capture).
  * Where a parcel gets the abatement, its condo sale revenue or stabilized rental value rises by this share.
@@ -180,7 +180,7 @@ export function comMaskOf(C, mc) {
 }
 
 export const DEFAULT_CITY = {
-  abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0.02, capture: 1 },
+  abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0.02, capture: 1, aboveExisting: true },
   midHardPrem: 30, // $/gsf added to hard cost for a 5- or 6-story building ($355 + $30 = $385)
   hiHardPrem: 95, // $/gsf added to hard cost for a building over 6 stories ($450, non-union; union about $550)
   corridors: ["mas", "cam", "bus"],
@@ -291,6 +291,8 @@ export function evalParcel(C, ctx, sc, i, opts = {}) {
     upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
     upLoR: up && su.who !== "iz" ? up.loR : 1, upHiR: up && su.who !== "noniz" ? up.hiR : 1,
     com: ctx.comMask[i] === 1,
+    // abatement covers only the tax on value above today's assessment (E.abUp); null = the whole bill
+    abAv: ctx.city.abatement.aboveExisting === false ? null : C.av[i] * (opts.landMul ?? 1),
   };
   const pf0 = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi });
   const tries = [{ h: su.hi, g, cp, cpHi, pf: pf0 }];
