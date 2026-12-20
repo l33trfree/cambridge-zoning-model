@@ -88,6 +88,7 @@ function recompute() {
   run.t = {}; for (const k of SK) run.t[k] = CE.totals(C, run.ev[k]);
   save();
   renderHeader();
+  whatIfPermit();
   syncDerived();
   renderView();
 }
@@ -136,6 +137,12 @@ function scenTitle(k) {
     parts.push(o.core ? `Central Sq ${s.csq === "custom" ? "custom" : `${o.core}/${o.edge}`}` : "Central Sq custom");
   }
   return `${s.short}: ${parts.join(", ") || "no change"}`;
+}
+/** Scenario title for the summary cards: the name, then each policy on its own line. */
+function scenTitleHtml(k) {
+  const t = scenTitle(k), j = t.indexOf(": ");
+  if (j < 0) return esc(t);
+  return `<b>${esc(t.slice(0, j))}</b><br>${t.slice(j + 2).split(/, (?![^(]*\))/).map(esc).join("<br>")}`;
 }
 function scenGroup(k, open) {
   const s = `scen.${k}`;
@@ -210,6 +217,7 @@ function buildControls() {
       ${num("g.rentEqSoftOnly", "Rentals: equity return on soft costs only (1 = yes)", "n", [0, 1, 1], "0 charges it on the developer's whole equity share (land and hard cost too), as for condos.")}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
+      ${num("city.permitWhatIf", "What-if on the summary cards: building permit fee cut", "pct", [0, 1, 0.05], "Cambridge charges $20 per $1,000 of construction cost (2%). The cards show how many more units would pencil with this share waived; the main results keep today's fee.")}
       ${num("g.pbMonths", "Planning board: permitting months after design", "n", [0, 36, 1], "Applies to PUD and special-permit paths and to buildings at or above the size below; others take 6 months.")}
       ${num("g.pbGsf", "Planning board review at or above (gross sf)", "sf", [0, 200000, 5000], "GUESS: Article 19 project review at 50,000 sf.")}
       <p class="muted small">Other inputs (soft cost, financing, rents) use the C-1 model's defaults.</p>
@@ -263,6 +271,34 @@ function syncDerived() {
   $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value, paying for about <b>${fmt.pct(eq.condo, 1)}</b> inclusionary on condos (${fmt.pct(eq.rental, 1)} on rentals). Net inclusionary cost on abated condos: ${net("s1")}; ${net("s2")}.`;
 }
 
+// What-if: building permit fees cut by city.permitWhatIf, run after the main results so the page stays responsive
+let wiTmr = 0;
+function whatIfPermit() {
+  clearTimeout(wiTmr);
+  const cut = st.city.permitWhatIf ?? 0.75, r0 = run;
+  if (!cut) { for (const e of document.querySelectorAll("[data-wi]")) e.innerHTML = ""; return; }
+  wiTmr = setTimeout(() => {
+    if (run !== r0) return;
+    const q = params(); q.globals.permitCut = cut;
+    const ev = CE.runAll(C, q, st.city, st.rules, st.scen, st.include).ev;
+    run.wi = {};
+    for (const k of SK) {
+      let e = ev[k];
+      if (run.nOff) { const v = Uint8Array.from(e.viable); for (let i = 0; i < C.n; i++) if (run.off[i]) v[i] = 0; e = { ...e, viable: v }; }
+      run.wi[k] = CE.totals(C, e);
+    }
+    fillWhatIf();
+  }, 200);
+}
+function fillWhatIf() {
+  if (!run.wi) return;
+  const cut = st.city.permitWhatIf ?? 0.75;
+  for (const el of document.querySelectorAll("[data-wi]")) {
+    const k = el.dataset.wi, w = run.wi[k], t = run.t[k];
+    el.innerHTML = `If building permit fees were cut ${fmt.pct(cut)}: <b>${fmt.signed(w.units - t.units)} units</b> (${fmt.int(w.units)} total), ${fmt.signed(w.viable - t.viable)} viable parcels`;
+  }
+}
+
 // ------------------------------------------------------------------ header
 function segs() {
   $("#tenSeg").innerHTML = [["size", "Rental over 20 units"], ["condo", "Condos"], ["rental", "Rental"], ["best", "Best of either"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${st.g.tenure === v}" data-ten="${v}">${l}</button>`).join("");
@@ -279,15 +315,17 @@ function renderHeader() {
     const t = run.t[k], sc = st.scen[k];
     const d = (x, y) => (k === "base" ? "" : `<span class="${y - x < 0 ? "dn" : "up"}">${fmt.signed(y - x)}</span>`);
     const pv = `${fmt.pct(t.viable / C.n, 1)} of all ${fmt.int(C.n)} parcels · ${fmt.pct(t.viable / t.parcels, 1)} of ${fmt.int(t.parcels)} eligible`;
-    return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${esc(scenTitle(k))}</div>
+    return `<div class="scard" style="--sc:${SCOL[k]}"><div class="k">${scenTitleHtml(k)}</div>
       <div class="v">${fmt.int(t.units)} <small>units</small></div>
       <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
       <div class="s">Viable: <b>${pv}</b></div>
       <div class="s"><b>${fmt.int(t.condoUnits)}</b> condo units · <b>${fmt.int(t.rentalUnits)}</b> rental units</div>
       <div class="s"><b>${fmt.int(t.viable - t.rental)}</b> condo-viable parcels · <b>${fmt.int(t.rental)}</b> rental-viable parcels</div>
-      ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
+      ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}
+      <div class="s wi" data-wi="${k}"></div></div>`;
   };
   $("#scards").innerHTML = SK.map(card).join("");
+  if (run.wi) fillWhatIf();
 }
 
 // ------------------------------------------------------------------ views

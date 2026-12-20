@@ -145,9 +145,10 @@ export function eqRate(g) { return g.eqSpread != null ? (g.sofr || 0) + g.eqSpre
 export function costParams(g) {
   if (g.costMode !== "itemized") {
     const kB = g.hard + g.soft;
-    const c = { kL: 1, kB, months: null };
-    const at = (u, gsf, share = 0) => (share ? { kL: 1, kB: kB - share * (g.hard - (g.comHard ?? g.hard)), months: null } : c);
-    return { itemized: false, hard: g.hard, soft: g.soft, kB, at };
+    const kB0 = kB - g.hard * (g.permitFee || 0) * (g.permitCut || 0); // building permit fee cut
+    const c = { kL: 1, kB: kB0, months: null };
+    const at = (u, gsf, share = 0) => (share ? { kL: 1, kB: kB0 - share * (g.hard - (g.comHard ?? g.hard)), months: null } : c);
+    return { itemized: false, hard: g.hard, soft: g.soft, kB: kB0, at };
   }
   const soft = devSoft(g);
   const rate = g.prime + g.debtSpread;
@@ -162,8 +163,12 @@ export function costParams(g) {
     const hc = hardCutAt(g, gsf), key = `${bm}|${sell}|${f}|${permit}|${hc}|${share}`;
     if (cache.has(key)) return cache.get(key);
     const total = pre + bm + sell, fromBuild = bm + sell;
-    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design;
-    const hard = share ? (g.hard - hc) * (1 - share) + (g.comHard ?? g.hard - hc) * share : g.hard - hc, dev = hard + softB;
+    const design = (g.sDesign || 0) * f;
+    let softB = soft - (g.sDesign || 0) + design;
+    const hard = share ? (g.hard - hc) * (1 - share) + (g.comHard ?? g.hard - hc) * share : g.hard - hc;
+    // the building permit fee (g.permitFee of construction cost) sits in sCons; g.permitCut of it is waived
+    softB -= hard * (g.permitFee || 0) * (g.permitCut || 0);
+    const dev = hard + softB;
     const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
     const loan = g.ltc * dev, equity = dev - loan;
     const preSpend = Math.min(design, equity);

@@ -185,6 +185,7 @@ export const DEFAULT_CITY = {
   hiHardPrem: 95, // $/gsf added to hard cost for a building over 6 stories ($450, non-union; union about $550)
   corridors: ["mas", "cam", "bus"],
   massCom: MASS_COM,
+  permitWhatIf: 0.75, // summary-card what-if: share of the building permit fee waived
   corridorAreas: ["freshPond", "alewife"], // Memorial Drive is optional
   puds: DEFAULT_PUDS,
   limits: DEFAULT_LIMITS,

@@ -105,7 +105,9 @@
   "bmBig": 24,
   "sellBig": 12,
   "timeScaleLo": 10000,
-  "timeScaleHi": 25000
+  "timeScaleHi": 25000,
+  "permitFee": 0.02,
+  "permitCut": 0
  },
  "zips": {
   "02138": {
@@ -673,6 +675,16 @@
    "label": "Full large-building schedule at (gross sf)",
    "unit": "sf",
    "note": "At or above this size, construction takes at least the large-building months and sell-out the large-building months; linear in between."
+  },
+  "permitFee": {
+   "label": "Building permit fee (% of construction cost)",
+   "unit": "pct",
+   "note": "Cambridge ISD: $20 per $1,000 of construction cost for new construction. Already inside the permits, insurance and taxes soft cost; used only to size a fee cut."
+  },
+  "permitCut": {
+   "label": "Building permit fee cut",
+   "unit": "pct",
+   "note": "Share of the building permit fee waived. 0 = today."
   }
  },
  "classNotes": {
