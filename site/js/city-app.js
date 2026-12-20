@@ -46,11 +46,12 @@ function load() {
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
     }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
+    if (s && s.v < 16) for (const z in s.zips || {}) { delete s.zips[z].above; delete s.zips[z].below; } // v16: sale prices $50/sf lower
     if (s && s.v < 15) { for (const z in s.zips || {}) delete s.zips[z].rent; if (s.city?.massCom) delete s.city.massCom.f1; } // v15: 700 sf rental units (rents scaled), 50% ground-floor commercial
     if (s && s.v < 14 && s.scen?.s1) delete s.scen.s1.name; // v14: Scenario 1's 10% inclusionary in corridors only
     if (s && s.v < 13) { if (s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } if (s.g) { delete s.g.hard; delete s.g.hardCut; } } // v13: $355 up to 4 stories, $385 at 5-6, $450 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 15) {
+    if (s && s.v >= 1 && s.v <= 16) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -63,7 +64,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 15, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 16, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
