@@ -378,6 +378,41 @@ export function status(a, b, i) {
   return ST.NEITHER;
 }
 
+/**
+ * Policy mechanisms that cut development cost, each as a share of value it is worth (v), measured on the
+ * buildings that pencil in run ev (median over parcels). Value is taken as cost x (1 + minimum profit), i.e. a
+ * project right at the viability line. Condos carry equity on every dollar; rentals on soft costs only (g.rentEqSoftOnly).
+ * mods: { key: (g) => g' } — each returns the globals with that mechanism applied.
+ */
+export function mechanismValues(C, ctx, ev, mods) {
+  const base = ctx.p.globals, cache = new Map();
+  const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 30) : 0);
+  const cpOf = (k, h) => {
+    const key = k + "|" + h;
+    if (!cache.has(key)) { const g0 = { ...base, hard: base.hard + prem(h) }; cache.set(key, E.costParams(k ? mods[k](g0) : g0)); }
+    return cache.get(key);
+  };
+  const costs = (cp, land, gsf, units) => {
+    const s = E.costStack(land, gsf, units, cp), c = cp.at(units, gsf);
+    const rental = cp.itemized && base.rentEqSoftOnly ? s.total - land * c.land.eq - gsf * c.build.eq + gsf * c.eqSoft : s.total;
+    return { condo: s.total, rental };
+  };
+  const out = {};
+  for (const k of Object.keys(mods)) {
+    const vc = [], vr = [];
+    for (let i = 0; i < C.n; i++) {
+      if (!ev.viable[i] || !(ev.gsf[i] > 0)) continue;
+      const land = C.av[i] * (1 + (base.landPrem || 0)), h = ev.stories[i];
+      const a = costs(cpOf("", h), land, ev.gsf[i], ev.units[i]), b = costs(cpOf(k, h), land, ev.gsf[i], ev.units[i]);
+      const m = 1 + (base.minProfitPct || 0);
+      vc.push((a.condo - b.condo) / (a.condo * m)); vr.push((a.rental - b.rental) / (a.rental * m));
+    }
+    const med = (x) => { if (!x.length) return 0; x.sort((p, q) => p - q); return x[x.length >> 1]; };
+    out[k] = { condo: med(vc), rental: med(vr), n: vc.length };
+  }
+  return out;
+}
+
 /** Run the baseline and both scenarios. */
 export function runAll(C, p, city, rules, scen, include) {
   const ctx = makeCtx(C, p, city, rules, scen, include);

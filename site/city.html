@@ -50,7 +50,7 @@
 
   <main class="main">
     <nav class="tabs" id="tabs" aria-label="Views">
-      <a href="#scenarios">Scenarios</a><a href="#query">Query</a><a href="#map">Map</a><a href="#districts">Districts</a><a href="#overlays">Overlays and PUDs</a><a href="#parcels">Parcels</a><a href="#rules">District rules</a><a href="#method">Method</a>
+      <a href="#scenarios">Scenarios</a><a href="#query">Query</a><a href="#map">Map</a><a href="#districts">Districts</a><a href="#overlays">Overlays and PUDs</a><a href="#parcels">Parcels</a><a href="#insights">Insights</a><a href="#rules">District rules</a><a href="#method">Method</a>
     </nav>
 
     <section id="v-scenarios" class="view">
@@ -136,6 +136,17 @@
       <h3>Property classes included</h3>
       <p class="muted small">Condominiums, tax-exempt, institutional, public, utility and deed-restricted affordable parcels are left out by default.</p>
       <div class="classes" id="clsList"></div>
+    </section>
+
+    <section id="v-insights" class="view" hidden>
+      <h2 class="vh">Insights</h2>
+      <h3>How much inclusionary housing a tax abatement pays for</h3>
+      <p class="muted small" id="insAbNote"></p>
+      <div id="insAbChart"></div>
+      <div class="scroll"><table class="data mini" id="insAbTable"></table></div>
+      <h3>Ways to pay for inclusionary housing, compared</h3>
+      <p class="muted small" id="insMechNote"></p>
+      <div class="scroll"><table class="data mini" id="insMech"></table></div>
     </section>
 
     <section id="v-method" class="view" hidden>

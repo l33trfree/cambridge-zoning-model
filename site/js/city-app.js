@@ -1,6 +1,6 @@
 import * as CE from "./city-engine.js";
 import * as E from "./engine.js";
-import { fmt, esc } from "./charts.js";
+import { fmt, esc, lineChart } from "./charts.js";
 import { ask, PRESETS } from "./city-ask.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -267,6 +267,43 @@ function bindControls() {
   $("#resetAll").addEventListener("click", () => { const mk = st.mapK; st = clone(DEF); st.mapK = mk; buildControls(); renderRules(); recompute(); });
 }
 /** Inclusionary share the abatement pays for, at the 02139 rent for the rental figure. */
+const INS_YEARS = [5, 10, 15, 20, 25];
+function renderInsights() {
+  const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || Object.values(st.zips)[0], rentPsf = (z.rent * 12) / g.rentUnitNsf;
+  const a = st.city.abatement;
+  const rows = INS_YEARS.map((y) => { const v = CE.abatementValue({ ...a, full: y, phase: 0 }); return { y, v, ...CE.izEquivalent(v, g, rentPsf) }; });
+  const S = [
+    { name: "Condos", color: "var(--cur)", pts: rows.map((r) => [r.y, r.condo]) },
+    { name: "Rentals", color: "var(--prop)", pts: rows.map((r) => [r.y, r.rental]) },
+  ];
+  lineChart($("#insAbChart"), { series: S, height: 260, yFmt: (v) => fmt.pct(v, 1), xFmt: (v, t) => t ? `${v}-year abatement` : Number.isInteger(v) ? String(v) : "", xLabel: "years of full abatement", marks: [{ x: a.full, label: "current setting" }] });
+  $("#insAbTable").innerHTML = `<thead><tr><th>Years</th><th>Abatement worth (% of value)</th><th>Condo IZ covered</th><th>Rental IZ covered</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.y}</td><td>${fmt.pct(r.v, 1)}</td><td>${fmt.pct(r.condo, 1)}</td><td>${fmt.pct(r.rental, 1)}</td></tr>`).join("")}</tbody>`;
+  renderMechanisms(g, rentPsf, a);
+  $("#insAbNote").textContent = `The share of units that could be inclusionary before the project is worse off than with no abatement and no inclusionary units. Full abatement for each length, no phase-out, at ${a.rate.toFixed(2)} per $1,000 of value, a ${fmt.pct(a.disc, 0)} discount rate and ${fmt.pct(a.growth || 0, 0)} yearly tax growth. Condos lose ${fmt.pct(g.izDisc, 0)} of sale price on each inclusionary unit; rentals use 02139 rents. These are whole-bill figures: with the abatement limited to value above today's assessment, a typical redevelopment keeps about 95% of them.`;
+}
+const LOAN_FUND_RATE = 0.05;
+function renderMechanisms(g, rentPsf, a) {
+  if (!run) { $("#insMech").innerHTML = ""; return; }
+  const er = E.eqRate(g), blend = 0.5 * er + 0.5 * LOAN_FUND_RATE;
+  const mods = {
+    permit6: (x) => ({ ...x, permitMonths: Math.max(0, x.permitMonths - 6), pbMonths: Math.max(0, (x.pbMonths ?? 12) - 6) }),
+    fee75: (x) => ({ ...x, permitCut: 0.75 }),
+    loan: (x) => (x.eqSpread != null ? { ...x, eqSpread: blend - (x.sofr || 0) } : { ...x, equityRate: blend }),
+  };
+  const mv = CE.mechanismValues(C, run.ctx, run.ev.base, mods);
+  const iz = (v) => CE.izEquivalent(v, g, rentPsf);
+  const rows = [
+    ["Permitting 6 months faster", `Permitting ${g.permitMonths} → ${Math.max(0, g.permitMonths - 6)} months (Planning Board ${g.pbMonths ?? 12} → ${Math.max(0, (g.pbMonths ?? 12) - 6)}): less land carry, interest and equity return`, mv.permit6],
+    ["Loan fund for half of equity", `Half of the equity at ${fmt.pct(LOAN_FUND_RATE, 0)} instead of ${fmt.pct(er, 1)} (SOFR + ${fmt.pct(g.eqSpread ?? 0, 0)}), a blended ${fmt.pct(blend, 1)}`, mv.loan],
+    ["Building permit fee cut 75%", `Fee of ${fmt.pct(g.permitFee || 0, 0)} of construction cost cut to ${fmt.pct((g.permitFee || 0) * 0.25, 1)}`, mv.fee75],
+    ...INS_YEARS.map((y) => { const v = CE.abatementValue({ ...a, full: y, phase: 0 }); return [`Tax abatement, ${y} years`, `Full abatement for ${y} years, worth ${fmt.pct(v, 1)} of value`, { condo: v, rental: v, abate: 1 }]; }),
+  ];
+  $("#insMech").innerHTML = `<thead><tr><th>Mechanism</th><th>What changes</th><th>Worth (% of value): condo / rental</th><th>Condo IZ covered</th><th>Rental IZ covered</th></tr></thead><tbody>${rows.map(([n, w, v]) => {
+    const c = iz(v.condo).condo, r = iz(v.rental).rental;
+    return `<tr><td>${n}</td><td class="small">${w}</td><td>${v.abate ? fmt.pct(v.condo, 1) : `${fmt.pct(v.condo, 1)} / ${fmt.pct(v.rental, 1)}`}</td><td>${fmt.pct(c, 1)}</td><td>${fmt.pct(r, 1)}</td></tr>`;
+  }).join("")}</tbody>`;
+  $("#insMechNote").textContent = `The share of units that could be inclusionary and leave the project where it was without the mechanism. Cost-side mechanisms are measured on the ${fmt.int(mv.permit6.n)} buildings that pencil in the baseline (median), with value taken as cost plus the ${fmt.pct(g.minProfitPct || 0, 0)} minimum profit, i.e. a project right at the viability line. Rentals carry an equity return on soft costs only, so the loan fund does less for them. Abatements are whole-bill figures, as in the chart above.`;
+}
 function abIZ() { const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || Object.values(st.zips)[0]; return CE.izEquivalent(CE.abatementValue(st.city.abatement), g, (z.rent * 12) / g.rentUnitNsf); }
 function syncDerived() {
   const v = CE.abatementValue(st.city.abatement), eq = abIZ();
@@ -348,13 +385,13 @@ function renderHeader() {
 }
 
 // ------------------------------------------------------------------ views
-const VIEWS = ["scenarios", "query", "map", "districts", "overlays", "parcels", "rules", "method"];
+const VIEWS = ["scenarios", "query", "map", "districts", "overlays", "parcels", "insights", "rules", "method"];
 const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "scenarios"; };
 function renderView() {
   const v = view();
   for (const n of VIEWS) $(`#v-${n}`).hidden = n !== v;
   $$("#tabs a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
-  ({ scenarios: renderScenarios, query: renderQuery, map: renderMap, districts: renderDistricts, overlays: renderOverlays, parcels: renderParcels, rules: () => {}, method: () => {} })[v]();
+  ({ scenarios: renderScenarios, query: renderQuery, map: renderMap, districts: renderDistricts, overlays: renderOverlays, parcels: renderParcels, insights: renderInsights, rules: () => {}, method: () => {} })[v]();
 }
 
 const famOf = (i) => st.rules[C.zones[C.zone[i]]]?.fam;
