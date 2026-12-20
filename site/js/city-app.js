@@ -288,6 +288,7 @@ function groupTotals(keyFn) {
 const sgn = (v) => `<span class="${v < 0 ? "neg" : ""}">${fmt.signed(v)}</span>`;
 
 function renderScenarios() {
+  renderBig();
   const t = run.t;
   $("#scNote").textContent = `${fmt.int(C.n)} parcels citywide; ${fmt.int(t.base.parcels)} are in a district that allows housing and in an included property class. Each scenario is shown as if it passes in full.`;
   const rows = [
@@ -322,6 +323,21 @@ function renderScenarios() {
     `<p class="muted small">How your notes were read: “excluding IZ projects” is taken as inclusionary projects being exempt from the CDD amendments; to read it as the abatement skipping inclusionary projects instead, set Scenario 1's “Abatement goes to” to projects without inclusionary units. “3+3” is read as a 3-year abatement plus a 3-year phase-out; the side-setback reading is a checkbox. Scenario 2 leaves out the CDD amendments (today's setbacks); tick the box to add them.</p>`;
 }
 
+/** The parcels with the largest potential in any scenario: where most of the units come from. */
+function renderBig() {
+  const rows = [];
+  for (let i = 0; i < C.n; i++) {
+    let m = 0; for (const k of SK) if (run.ev[k].viable[i]) m = Math.max(m, run.ev[k].units[i]);
+    if (m >= 100) rows.push([i, m]);
+  }
+  rows.sort((a, b) => b[1] - a[1]);
+  const top = rows.slice(0, 60), sum = (k) => top.reduce((a, [i]) => a + (run.ev[k].viable[i] ? run.ev[k].units[i] : 0), 0);
+  const cell = (k, i) => { const e = run.ev[k]; return e.viable[i] ? `<b>${fmt.int(e.units[i])}</b> <small>${e.rental[i] ? "rental" : "condo"} · ${e.stories[i]} st</small>` : `<span class="muted">–</span>`; };
+  const nice = (c) => (c || "").toLowerCase().replace(/-/g, " ");
+  $("#bigNote").innerHTML = `${fmt.int(rows.length)} parcels could take 100 or more units in at least one scenario. The ${fmt.int(top.length)} largest below hold <b>${fmt.int(sum("s1"))}</b> of Scenario 1's ${fmt.int(run.t.s1.units)} units and <b>${fmt.int(sum("s2"))}</b> of Scenario 2's ${fmt.int(run.t.s2.units)}. Most are warehouses, shopping centers and offices in business, office and industrial districts. Caution: the model does not apply floor-area (FAR) limits, so these counts are upper bounds; zoning would likely cap them well below.`;
+  $("#bigTable").innerHTML = `<thead><tr><th>#</th><th>Address</th><th>District</th><th>Lot sf</th><th>Today</th><th>Baseline</th><th>Scenario 1</th><th>Scenario 2</th></tr></thead><tbody>
+    ${top.map(([i], n) => `<tr><td>${n + 1}</td><td>${esc(C.addr[i] || C.id[i])}</td><td>${esc(C.zones[C.zone[i]])}</td><td>${fmt.int(C.area[i])}</td><td class="small">${esc(nice(C.classes[C.cls[i]]))}</td><td>${cell("base", i)}</td><td>${cell("s1", i)}</td><td>${cell("s2", i)}</td></tr>`).join("")}</tbody>`;
+}
 function renderDistricts() {
   const m = groupTotals((i) => C.zones[C.zone[i]]);
   const rows = [...m.entries()].sort((a, b) => b[1].base.u - a[1].base.u || b[1].parcels - a[1].parcels);
