@@ -37,9 +37,10 @@ function load() {
     if (s && s.scen) for (const k in s.scen) { delete s.scen[k].odds; delete s.scen[k].centralOdds; } // v4: no odds of passing
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
     if (s && s.v < 7 && s.g) delete s.g.tenure; // v7: default tenure is condos, rental over 20 units
+    if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
     if (s && s.v < 8 && s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } // v8: $20 at 5-6 stories, $100 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 8) {
+    if (s && s.v >= 1 && s.v <= 9) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
     }
@@ -51,7 +52,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 8, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 9, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -101,7 +102,7 @@ const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inc
 function scenTitle(k) {
   const s = st.scen[k];
   if (k === "base") return "Baseline: zoning today";
-  const a = st.city.abatement, terms = `${a.full}+${a.phase}`;
+  const a = st.city.abatement, terms = a.phase ? `${a.full}+${a.phase}` : `${a.full} yrs`;
   const parts = [];
   if (s.iz !== DEF.scen.base.iz || k === "s1") parts.push(`${fmt.pct(s.iz)} IZ`);
   const forWho = s.abateWho === "iz" ? " for IZ projects" : s.abateWho === "noniz" ? " for projects without IZ" : "";
@@ -135,9 +136,12 @@ function buildControls() {
   $("#groups").innerHTML = `
     ${scenGroup("s1", true)}${scenGroup("s2", true)}${scenGroup("base", false)}
     <details class="grp"><summary>Tax abatement terms<span class="chg"></span></summary>
-      ${num("city.abatement.izEquiv", "Inclusionary share the abatement pays for", "pct", [0, 0.3, 0.005], "With 10% required, an abated building's net inclusionary cost is 3%.")}
-      ${num("city.abatement.full", "Years fully abated (for the label)", "n", [0, 10, 1])}
-      ${num("city.abatement.phase", "Years phasing out (for the label)", "n", [0, 10, 1])}
+      ${num("city.abatement.full", "Years fully abated", "n", [0, 40, 1], "Abates the whole tax bill: land, existing and new value.")}
+      ${num("city.abatement.phase", "Years phasing out after that", "n", [0, 20, 1], "Linear: e.g. 3 years at 75%, 50%, 25%.")}
+      ${num("city.abatement.rate", "Tax rate ($ per $1,000 of value)", "n", [3, 15, 0.01], "FY2027 residential median $5.12.")}
+      ${num("city.abatement.disc", "Discount rate", "pct", [0.03, 0.12, 0.005])}
+      ${num("city.abatement.growth", "Tax bill growth per year", "pct", [0, 0.06, 0.005])}
+      ${num("city.abatement.capture", "Share of the tax saving paid for in price or value", "pct", [0, 1, 0.05])}
       <p class="drv" id="abVal"></p>
     </details>
     <details class="grp"><summary>PUD bonuses and Harvard Square limit<span class="chg"></span></summary>
@@ -211,10 +215,12 @@ function bindControls() {
   });
   $("#resetAll").addEventListener("click", () => { const mk = st.mapK; st = clone(DEF); st.mapK = mk; buildControls(); renderRules(); recompute(); });
 }
+/** Inclusionary share the abatement pays for, at the 02139 rent for the rental figure. */
+function abIZ() { const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || Object.values(st.zips)[0]; return CE.izEquivalent(CE.abatementValue(st.city.abatement), g, (z.rent * 12) / g.rentUnitNsf); }
 function syncDerived() {
-  const a = st.city.abatement, d = D.globals.izDisc;
-  const net = (k) => `${st.scen[k].short} ${fmt.pct(st.scen[k].iz)} → net ${fmt.pct(st.scen[k].iz - a.izEquiv, 1)}`;
-  $("#abVal").innerHTML = `= worth about <b>${fmt.pct(a.izEquiv * d, 1)}</b> of condo value. Net inclusionary cost where abated: ${net("s1")}; ${net("s2")}.`;
+  const v = CE.abatementValue(st.city.abatement), eq = abIZ();
+  const net = (k) => `${st.scen[k].short} ${fmt.pct(st.scen[k].iz)} → net ${fmt.pct(st.scen[k].iz - eq.condo, 1)}`;
+  $("#abVal").innerHTML = `= worth <b>${fmt.pct(v, 2)}</b> of value, paying for about <b>${fmt.pct(eq.condo, 1)}</b> inclusionary on condos (${fmt.pct(eq.rental, 1)} on rentals). Net inclusionary cost on abated condos: ${net("s1")}; ${net("s2")}.`;
 }
 
 // ------------------------------------------------------------------ header
@@ -293,7 +299,7 @@ function renderScenarios() {
     return [
       `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
       s.cdd ? `CDD setback amendments in ${st.city.cddFams.map((f) => CE.FAMILIES[f]).join(", ")}${s.izExempt ? ", with inclusionary projects exempt" : ""}` : "Today's setbacks",
-      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), pays for ${fmt.pct(st.city.abatement.izEquiv)} inclusionary, so the net inclusionary cost there is ${fmt.pct(s.iz - st.city.abatement.izEquiv, 1)}`,
+      s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), ${st.city.abatement.full} years full${st.city.abatement.phase ? ` + ${st.city.abatement.phase} phasing out` : ""}, worth ${fmt.pct(CE.abatementValue(st.city.abatement), 1)} of value (about ${fmt.pct(abIZ().condo, 1)} inclusionary on condos)`,
       s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",
       s.side33 ? "Side setbacks 3 + 3 ft" : null,
       s.csq && s.csq !== "none" ? `Central Square upzoning: ${CE.CSQ_OPTIONS[s.csq].label}` : null,

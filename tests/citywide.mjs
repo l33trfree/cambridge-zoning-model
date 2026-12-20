@@ -8,7 +8,7 @@ const C = CE.prepareCity(raw);
 const inc = CE.defaultInclude(C.classes);
 let t0=Date.now();
 const run = CE.runAll(C, p, CE.DEFAULT_CITY, CE.DEFAULT_RULES, CE.DEFAULT_SCENARIOS, inc);
-console.log("ms", Date.now()-t0, "abatement pays for IZ share", CE.DEFAULT_CITY.abatement.izEquiv);
+console.log("ms", Date.now()-t0, "abatement value", CE.abatementValue(CE.DEFAULT_CITY.abatement));
 const c1 = C.zones.indexOf("C-1");
 for (const k of CE.SCEN_KEYS) {
   console.log(k, JSON.stringify(CE.totals(C, run.ev[k])), "C-1:", JSON.stringify(CE.totals(C, run.ev[k], i=>C.zone[i]===c1)));

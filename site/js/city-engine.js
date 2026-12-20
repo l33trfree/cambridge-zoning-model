@@ -110,24 +110,29 @@ export function defaultInclude(classes) { const o = {}; for (const c of classes)
 
 // ------------------------------------------------------------------ tax abatement
 /**
- * The abatement is valued as the inclusionary share it pays for (a.izEquiv, e.g. 7%): with 10% required,
- * a taller building's revenue is as if it carried 3% inclusionary; a building with no inclusionary units
- * gains the same value (izEquiv x the inclusionary discount). Returns revenue multipliers per option and tenure.
+ * Value of a property-tax abatement as a share of the building's value: the whole tax bill (land, existing
+ * and new value) at a.rate per $1,000, abated in full for a.full years then phasing out linearly over a.phase
+ * years, growing a.growth a year, discounted at a.disc, times the share buyers or investors pay for (a.capture).
+ * Where a parcel gets the abatement, its condo sale revenue or stabilized rental value rises by this share.
  */
-export function abatementUps(g, iz, a) {
-  const off = a.izEquiv ?? 0.07;
-  const f = (d, x) => (1 - (x - off) * d) / Math.max(1e-9, 1 - x * d);
-  return { lo: f(g.izDisc, 0), hi: f(g.izDisc, iz), loR: f(g.izRentDisc, 0), hiR: f(g.izRentDisc, iz) };
-}
-/** Present value of an abatement as a share of property value: taxRate per $ x PV of (full years + linear phase-out). Shown for reference. */
 export function abatementValue(a) {
   let pv = 0;
-  const r = a.disc, n = a.full + a.phase;
+  const r = a.disc, n = (a.full || 0) + (a.phase || 0);
   for (let t = 1; t <= n; t++) {
     const share = t <= a.full ? 1 : 1 - (t - a.full) / (a.phase + 1);
-    pv += share / Math.pow(1 + r, t);
+    pv += share * Math.pow(1 + (a.growth || 0), t - 1) / Math.pow(1 + r, t);
   }
-  return (a.rate / 1000) * pv * a.capture;
+  return (a.rate / 1000) * pv * (a.capture ?? 1);
+}
+/** Revenue multipliers per option and tenure for an abated parcel. */
+export function abatementUps(a) {
+  const u = 1 + abatementValue(a);
+  return { lo: u, hi: u, loR: u, hiR: u };
+}
+/** Inclusionary share an abatement of value v pays for: condos (sale discount) and rentals (rent discount, levered by opex). */
+export function izEquivalent(v, g, rentPsf) {
+  const egi = rentPsf * (1 - g.vacancy), noi = egi - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf;
+  return { condo: v / g.izDisc, rental: noi > 0 ? v / (g.izRentDisc * egi / noi) : 0 };
 }
 
 // ------------------------------------------------------------------ parcels
@@ -150,7 +155,7 @@ export const DEFAULT_SCENARIOS = {
   s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "iz", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 export const DEFAULT_CITY = {
-  abatement: { izEquiv: 0.07, full: 3, phase: 3, rate: 5.12, disc: 0.07, capture: 1 },
+  abatement: { full: 20, phase: 0, rate: 5.12, disc: 0.07, growth: 0, capture: 1 },
   midHardPrem: 20, // $/gsf added to hard cost for a 5- or 6-story building
   hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
   corridors: ["mas", "cam", "bus"],
@@ -231,7 +236,7 @@ export function makeCtx(C, p, city, rules, scen, include) {
     if (C.ov[i].includes(hi_)) hsqMask[i] = 1;
   }
   gCache.clear();
-  return { p, city, rules, scen, inc, centralMask, hsqMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement) };
+  return { p, city, rules, scen, inc, centralMask, hsqMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
 }
 
 /** Evaluate every parcel under one scenario. */
@@ -250,7 +255,7 @@ export function evalCity(C, ctx, sc, only = null) {
     o.capped[i] = su.capped ? 1 : 0; o.upz[i] = su.upzoned;
     const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months);
     const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
-    const up = su.abate ? abatementUps(g, su.iz, ctx.city.abatement) : null;
+    const up = su.abate ? ctx.ups : null;
     const lot = {
       w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem),
       pa: z.above, pb: z.below, rent: z.rent,
