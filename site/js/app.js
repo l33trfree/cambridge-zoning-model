@@ -96,7 +96,7 @@ const SHORT_LABEL = {
   minProfit: "Min profit ($)", minProfitPct: "Min profit (% of cost)",
   sDesign: "Design & pre-con ($/gsf)", hardCut: "Hard-cost cut for large buildings ($/gsf)", hardScaleLo: "Hard-cost cut starts at (gsf)", hardScaleHi: "Full hard-cost cut at (gsf)", preScaleCut: "Pre-con cut for large buildings (%)", preScaleLo: "Pre-con cut starts at (gsf)", preScaleHi: "Full cut at (gsf)", sCons: "Permits, insur., taxes ($/gsf)", sClose: "Appraisal, title, closing ($/gsf)", sCont: "Contingency ($/gsf)",
   prime: "Prime rate (%)", debtSpread: "Spread over prime (%)", debtFee: "Debt fee (%)", ltc: "Constr. loan-to-cost (%)", landLtv: "Land loan-to-value (%)",
-  equityRate: "Cost of equity (%/yr)", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)", pbMonths: "Planning board permitting (mo)", pbGsf: "Planning board at or above (gsf)",
+  equityRate: "Cost of equity (%/yr)", rentEqSoftOnly: "Rentals: equity return on soft costs only (1 = yes)", siteMonths: "Site studies (mo)", permitMonths: "Permitting (mo)", pbMonths: "Planning board permitting (mo)", pbGsf: "Planning board at or above (gsf)",
   bmSmall: "Build time, small (mo)", projSmall: "Small project ≤ (units)", bmLarge: "Build time, large (mo)", projLarge: "Large project ≥ (units)", sellMonths: "Sell-out / lease-up (mo)",
   rentalOver: "Rental above (units)", rentUnitNsf: "Avg rental unit (nsf)", bsmtRentDisc: "Bsmt rent discount (%)", izRentDisc: "IZ rent discount (%)", vacancy: "Vacancy & credit loss (%)",
   opexUnit: "Opex ($/unit/yr)", reserveUnit: "Reserves ($/unit/yr)", capRate: "Cap rate (%)", rentSaleCost: "Sale cost on value (%)",
@@ -120,7 +120,7 @@ const RG = [["rentalOver", [0, 200, 1]], ["rentUnitNsf", [450, 1400, 25]], ["bsm
 
 const SOFT = [["hardCut", [0, 100, 5]], ["hardScaleLo", [0, 50000, 1000]], ["hardScaleHi", [0, 100000, 1000]], ["sDesign", [0, 120, 1]], ["preScaleCut", [0, 0.9, 0.05]], ["preScaleLo", [0, 50000, 1000]], ["preScaleHi", [0, 100000, 1000]], ["sCons", [0, 60, 1]], ["sClose", [0, 20, 1]], ["sCont", [0, 20, 1]]];
 const FIN = [["prime", [0.03, 0.1, 0.0025]], ["debtSpread", [0, 0.03, 0.0025]], ["debtFee", [0, 0.02, 0.0025]], ["ltc", [0, 0.9, 0.05]],
-  ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["siteMonths", [0, 18, 1]], ["permitMonths", [0, 24, 1]], ["pbMonths", [0, 36, 1]], ["pbGsf", [0, 200000, 5000]],
+  ["landLtv", [0, 0.9, 0.05]], ["equityRate", [0, 0.3, 0.01]], ["rentEqSoftOnly", [0, 1, 1]], ["siteMonths", [0, 18, 1]], ["permitMonths", [0, 24, 1]], ["pbMonths", [0, 36, 1]], ["pbGsf", [0, 200000, 5000]],
   ["bmSmall", [6, 36, 1]], ["projSmall", [1, 30, 1]], ["bmLarge", [6, 48, 1]], ["projLarge", [2, 60, 1]], ["sellMonths", [0, 24, 1]]];
 function buildControls() {
   const groups = [];

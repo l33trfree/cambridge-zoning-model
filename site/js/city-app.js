@@ -185,6 +185,7 @@ function buildControls() {
       ${num("g.hardCut", "Hard-cost cut for large buildings ($/gsf)", "usd", [0, 100, 5], "Slides in from 10,000 gsf to the full cut at 25,000 gsf and above: $375 → $350 at the defaults.")}
       ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5])}
       ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5])}
+      ${num("g.rentEqSoftOnly", "Rentals: 16% equity return on soft costs only (1 = yes)", "n", [0, 1, 1], "0 charges it on the developer's whole equity share (land and hard cost too), as for condos.")}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
       ${num("g.pbMonths", "Planning board: permitting months after design", "n", [0, 36, 1], "Applies to PUD and special-permit paths and to buildings at or above the size below; others take 6 months.")}

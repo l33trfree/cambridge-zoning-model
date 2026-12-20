@@ -137,6 +137,8 @@ export function costParams(g) {
       land, build,
       kL: 1 + land.int + land.fee + land.eq,
       kB: dev + build.int + build.fee + build.eq,
+      // rentals (g.rentEqSoftOnly): the equity return is charged on soft costs only, per gsf
+      eqSoft: design * eqF(total) + (softB - design) * eqF(fromBuild),
     };
     cache.set(key, c);
     return c;
@@ -196,7 +198,8 @@ export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const noi = egi - opex;
   const value = noi / g.capRate;
   const rev = value * (1 - g.rentSaleCost) * up;
-  const cost = totalCost(lot.land, b.gsf, b.units, cp);
+  let cost = totalCost(lot.land, b.gsf, b.units, cp);
+  if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
   const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= reqPoc(cost, g, g.rentHurdle));
