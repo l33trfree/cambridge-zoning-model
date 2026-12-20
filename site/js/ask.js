@@ -1,6 +1,6 @@
 // "Ask the model": turns a plain-English sensitivity question into model runs and a written answer.
 // Everything runs locally against the engine; no AI service is called.
-import { costParams, reqPoc, testLabel,
+import { costParams, reqPoc, testLabel, rentPsfEcon, opexWords,
   VARIABLES, CASES, TENURES, quantile, TENURE_LABEL, evalScenario, STATUS, clone, sweep, compare, linearity, goalSeek, includedMask, aggregate, proForma, areaArchetypes,
 } from "./engine.js";
 import { fmt, fmtUnit, esc } from "./charts.js";
@@ -13,14 +13,14 @@ const RANGES = {
   izAll: [0, 0.3, 0.01], izDisc: [0.3, 1, 0.05], lotThresh: [2500, 10000, 250], storiesHi: [5, 8, 1], storiesLo: [3, 5, 1],
   minProfit: [250000, 2500000, 250000], minProfitPct: [0, 0.15, 0.01], hard: [275, 475, 10], soft: [100, 200, 5], price: [0.8, 1.2, 0.02], hurdle: [0.05, 0.25, 0.01], unitNsf: [600, 1500, 50],
   landPrem: [-0.3, 0.3, 0.02], effLarge: [0.7, 0.9, 0.01], saleCost: [0, 0.08, 0.005], sideMinOnly: [3, 12, 0.5],
-  rent: [0.8, 1.5, 0.02], capRate: [0.035, 0.07, 0.0025], opexUnit: [6000, 20000, 500], vacancy: [0.02, 0.1, 0.005],
+  rent: [0.8, 1.5, 0.02], capRate: [0.035, 0.07, 0.0025], opexUnit: [6000, 20000, 500], opexPct: [0.08, 0.3, 0.01], eff5: [0.7, 0.9, 0.01], eff4: [0.75, 0.95, 0.01], vacancy: [0.02, 0.1, 0.005],
   rentUnitNsf: [500, 1300, 25], izRentDisc: [0.2, 0.7, 0.05], rentHurdle: [0.05, 0.25, 0.01],
   devSoft: [40, 150, 5], prime: [0.04, 0.1, 0.0025], equityRate: [0.08, 0.25, 0.01], ltc: [0.4, 0.85, 0.05],
   landLtv: [0, 0.9, 0.05], bmLarge: [12, 36, 1], bmSmall: [9, 24, 1], permitMonths: [0, 18, 1],
 };
 
 const VAR_RULES = [
-  [/cap ?rate/, "capRate"], [/opex|operating (cost|expense)/, "opexUnit"], [/vacanc/, "vacancy"],
+  [/cap ?rate/, "capRate"], [/opex|operating (cost|expense)/, "opexPct"], [/vacanc/, "vacancy"],
   [/rental unit size|apartment size/, "rentUnitNsf"], [/(inclusionary|affordable) rent/, "izRentDisc"],
   [/prime|interest|debt (cost|rate)|loan rate/, "prime"], [/(cost of )?equity|investor return/, "equityRate"],
   [/land (debt|loan|leverage|financ)/, "landLtv"], [/leverage|loan.to.cost|ltc/, "ltc"],
@@ -44,7 +44,7 @@ const VAR_RULES = [
   [/hurdle|margin|profit/, (t) => (/%|percent|share/.test(t) ? "minProfitPct" : "minProfit")],
   [/unit size|average unit|unit sf|smaller units|bigger units/, "unitNsf"],
   [/land|assessed|acquisition/, "landPrem"],
-  [/efficien/, "effLarge"],
+  [/efficien/, (t) => (/4.stor|four.stor|base|lower/.test(t) ? "eff4" : "eff5")],
   [/taller|6.stor|six.stor|stories|height/, "storiesHi"],
   [/cost/, "hard"],
 ];
@@ -433,14 +433,14 @@ function tenureCompare(ctx, k) {
   const rentX = goalSeek(fr, 0.8, 2.5, target, 16);
   const g = p.globals, z = Object.keys(p.zips)[0];
   const rpsf = p.zips[z].rent * 12 / g.rentUnitNsf;
-  const noiPsf = rpsf * (1 - g.vacancy) - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf;
-  const valPsf = noiPsf / g.capRate * (1 - g.rentSaleCost);
+  const ec = rentPsfEcon(g, rpsf), noiPsf = ec.noi;
+  const valPsf = ec.value * (1 - g.rentSaleCost);
   const condoPsf = p.zips[z].above * (1 - g.saleCost);
   return {
     title: `Rentals pencil on ${fmt.int(c.rental.viableProp)} parcels vs ${fmt.int(c.condo.viableProp)} as condos`,
     html: `<table class="mini"><tr><th></th><th>Viable now</th><th>Viable proposed</th><th>Units proposed</th></tr>
       ${TENURES.map((t) => `<tr><td>${TENURE_LABEL[t]}</td><td>${fmt.int(c[t].viableCur)}</td><td>${fmt.int(c[t].viableProp)}</td><td>${fmt.int(c[t].unitsProp)}</td></tr>`).join("")}</table>
-      <p><b>Why:</b> both tenures pay the same land, hard and soft cost, so the difference is what a net square foot is worth. In ${z}, a market condo nets about <b>$${fmt.int(condoPsf)}/nsf</b> after sales cost. A rental at $${fmt.int(p.zips[z].rent)}/month for ${fmt.int(g.rentUnitNsf)} sf earns $${rpsf.toFixed(2)}/nsf/yr, about $${noiPsf.toFixed(2)} after ${fmt.pct(g.vacancy)} vacancy and $${fmt.int(g.opexUnit + g.reserveUnit)}/unit operating costs. At a ${fmt.pct(g.capRate, 2)} cap rate that is worth about <b>$${fmt.int(valPsf)}/nsf</b>, or ${fmt.pct(valPsf / condoPsf)} of the condo value.</p>
+      <p><b>Why:</b> both tenures pay the same land, hard and soft cost, so the difference is what a net square foot is worth. In ${z}, a market condo nets about <b>$${fmt.int(condoPsf)}/nsf</b> after sales cost. A rental at $${fmt.int(p.zips[z].rent)}/month for ${fmt.int(g.rentUnitNsf)} sf earns $${rpsf.toFixed(2)}/nsf/yr, about $${noiPsf.toFixed(2)} after ${fmt.pct(g.vacancy)} vacancy, ${opexWords(g)}. At a ${fmt.pct(g.capRate, 2)} cap rate that is worth about <b>$${fmt.int(valPsf)}/nsf</b>, or ${fmt.pct(valPsf / condoPsf)} of the condo value.</p>
       <ul><li>${cap.found ? `Rentals would match the condo count (${fmt.int(target)} under proposed zoning, Case ${k}) at a cap rate of about <b>${fmt.pct(cap.x, 2)}</b>.` : `No cap rate between 2% and 9% makes rentals match the condo count.`}</li>
       <li>${rentX.found ? `Or with rents about <b>${fmt.pct(rentX.x - 1)} higher</b> at today's cap rate.` : "Rents alone (up to +150%) don't close the gap."}</li>
       <li>Best of either builds ${fmt.int(c.best.rentalProp)} parcels as rental under the proposal.</li></ul>

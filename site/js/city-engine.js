@@ -132,7 +132,7 @@ export function abatementUps(a) {
 }
 /** Inclusionary share an abatement of value v pays for: condos (sale discount) and rentals (rent discount, levered by opex). */
 export function izEquivalent(v, g, rentPsf) {
-  const egi = rentPsf * (1 - g.vacancy), noi = egi - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf;
+  const { egi, noi } = E.rentPsfEcon(g, rentPsf);
   return { condo: v / g.izDisc, rental: noi > 0 ? v / (g.izRentDisc * egi / noi) : 0 };
 }
 
@@ -165,8 +165,8 @@ export const CORRIDOR_AREAS = {
 };
 export const DEFAULT_CITY = {
   abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0.02, capture: 1 },
-  midHardPrem: 20, // $/gsf added to hard cost for a 5- or 6-story building
-  hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
+  midHardPrem: 30, // $/gsf added to hard cost for a 5- or 6-story building ($355 + $30 = $385)
+  hiHardPrem: 95, // $/gsf added to hard cost for a building over 6 stories ($450, non-union; union about $550)
   corridors: ["mas", "cam", "bus"],
   corridorAreas: ["freshPond", "alewife"], // Memorial Drive is optional
   puds: DEFAULT_PUDS,
@@ -225,7 +225,7 @@ function districtG(ctx, lo, hi, lotThresh, iz, months = 0, pb = 0) {
     const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
     g.pbForce = pb; g.pbExtra = months; // planning-board path: a year after design (pbMonths) plus any extra months
     // each option pays the hard-cost premium for its own height
-    const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 20) : 0);
+    const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 30) : 0);
     g.hard = ctx.p.globals.hard + prem(lo);
     const gHi = { ...g, hard: ctx.p.globals.hard + prem(hi) };
     o = { g, cp: E.costParams(g), cpHi: E.costParams(gHi) };

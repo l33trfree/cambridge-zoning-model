@@ -52,15 +52,25 @@ export const TENURE_LABEL = { size: "Rental over 20 units", condo: "Condos for s
 export function underTriggerFp(fp, stories, unitNsf, g, s) {
   const b = s.izBsmt ?? g.bsmtInTest;
   const byGsf = (g.smallGsf - 1) / (stories + g.bsmt * b);
-  const byUnits = (g.smallUnits * unitNsf) / ((stories + g.bsmt) * (g.effLo ?? g.effSmall)) - 1e-6;
+  const byUnits = (g.smallUnits * unitNsf) / ((stories + g.bsmt) * effFor(g, stories, true)) - 1e-6;
   return Math.max(0, Math.min(fp, byGsf, byUnits));
+}
+
+/**
+ * Net-to-gross efficiency. With g.effByStories (default) it is set by height: g.eff4 at 4 stories and under,
+ * g.eff5 at 5 and over. Otherwise the workbook's test: small buildings g.effSmall (g.effLo when held under the
+ * inclusionary trigger), large ones g.effLarge.
+ */
+export function effFor(g, stories, small, large = 0) {
+  if (g.effByStories) return stories <= 4 ? g.eff4 : g.eff5;
+  return small ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
 }
 
 /** Physical building for one height: gross sf, size test, efficiency, units at a given unit size. */
 function building(fp, stories, unitNsf, g, ok, forceSmall = false) {
   const large = !forceSmall && (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
     INT(fp * (stories + g.bsmt) * g.effSmall / unitNsf) >= g.smallUnits) ? 1 : 0;
-  const eff = forceSmall ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
+  const eff = g.effByStories ? effFor(g, stories) : forceSmall ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
   const gsf = ok ? fp * (stories + g.bsmt) : 0;
   return { fp: ok ? fp : 0, gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
 }
@@ -80,7 +90,9 @@ export function hardCutAt(g, gsf) {
   return cut * (gsf - lo) / (hi - lo);
 }
 export function preScale(g, gsf) {
-  const lo = g.preScaleLo ?? 10000, hi = g.preScaleHi ?? 25000, cut = g.preScaleCut ?? 0;
+  const lo = g.preScaleLo ?? 10000, hi = g.preScaleHi ?? 25000;
+  // g.sDesignBig: the design / pre-con $/gsf at hi and above (sets the cut); otherwise g.preScaleCut
+  const cut = g.sDesignBig != null && g.sDesign > 0 ? Math.max(0, 1 - g.sDesignBig / g.sDesign) : g.preScaleCut ?? 0;
   if (!cut || !(gsf > lo)) return 1;
   return gsf >= hi ? 1 - cut : 1 - cut * (gsf - lo) / (hi - lo);
 }
@@ -91,6 +103,22 @@ export function buildMonthsFor(g, n) {
   if (n >= g.projLarge) return g.bmLarge;
   return g.bmSmall + (g.bmLarge - g.bmSmall) * (n - g.projSmall) / (g.projLarge - g.projSmall);
 }
+/** Share of the large-building schedule (g.bmBig, g.sellBig) a building of this gross sf takes: 0 up to timeScaleLo, 1 from timeScaleHi. */
+export function timeScale(g, gsf) {
+  const lo = g.timeScaleLo ?? 10000, hi = g.timeScaleHi ?? 25000;
+  if (g.bmBig == null && g.sellBig == null) return 0;
+  if (!(gsf > lo)) return 0;
+  return gsf >= hi || hi <= lo ? 1 : (gsf - lo) / (hi - lo);
+}
+/** Construction and sell-out months for a building of n units and this gross sf. */
+export function scheduleFor(g, n, gsf = 0) {
+  const t = timeScale(g, gsf), bmU = buildMonthsFor(g, n);
+  const build = t && g.bmBig > bmU ? bmU + (g.bmBig - bmU) * t : bmU;
+  const sell = t && g.sellBig > g.sellMonths ? g.sellMonths + (g.sellBig - g.sellMonths) * t : g.sellMonths;
+  return { build, sell };
+}
+/** Annual cost of equity: SOFR + g.eqSpread when a spread is set, otherwise the flat g.equityRate. */
+export function eqRate(g) { return g.eqSpread != null ? (g.sofr || 0) + g.eqSpread : g.equityRate; }
 
 /**
  * Cost model. For a given building, total cost = kL * land + kB * gsf.
@@ -116,24 +144,25 @@ export function costParams(g) {
   const rate = g.prime + g.debtSpread;
   // planning-board projects (g.pbForce, or gross sf at least g.pbGsf) take g.pbMonths (+ g.pbExtra) of permitting after design
   const permitFor = (gsf) => (g.pbForce || (g.pbGsf > 0 && gsf >= g.pbGsf) ? (g.pbMonths ?? 12) + (g.pbExtra || 0) : g.permitMonths);
-  const eqF = (mo) => (g.eqInCost ? Math.pow(1 + g.equityRate, mo / 12) - 1 : 0);
+  const er = eqRate(g);
+  const eqF = (mo) => (g.eqInCost ? Math.pow(1 + er, mo / 12) - 1 : 0);
   const cache = new Map();
   const at = (units, gsf = 0) => {
-    const bm = buildMonthsFor(g, units), f = preScale(g, gsf), permit = permitFor(gsf), pre = g.siteMonths + permit;
-    const hc = hardCutAt(g, gsf), key = `${bm}|${f}|${permit}|${hc}`;
+    const { build: bm, sell } = scheduleFor(g, units, gsf), f = preScale(g, gsf), permit = permitFor(gsf), pre = g.siteMonths + permit;
+    const hc = hardCutAt(g, gsf), key = `${bm}|${sell}|${f}|${permit}|${hc}`;
     if (cache.has(key)) return cache.get(key);
-    const total = pre + bm + g.sellMonths, fromBuild = bm + g.sellMonths;
+    const total = pre + bm + sell, fromBuild = bm + sell;
     const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, hard = g.hard - hc, dev = hard + softB;
     const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
     const loan = g.ltc * dev, equity = dev - loan;
     const preSpend = Math.min(design, equity);
     const build = { // $ per gross sf
-      int: loan * rate * (0.5 * bm + g.sellMonths) / 12,
+      int: loan * rate * (0.5 * bm + sell) / 12,
       fee: loan * g.debtFee,
       eq: preSpend * eqF(total) + (equity - preSpend) * eqF(fromBuild),
     };
     const c = {
-      months: { pre, site: g.siteMonths, permit, build: bm, sell: g.sellMonths, total, pb: permit !== g.permitMonths }, soft: softB, hard, preScale: f,
+      months: { pre, site: g.siteMonths, permit, build: bm, sell, total, pb: permit !== g.permitMonths }, soft: softB, hard, preScale: f,
       land, build,
       kL: 1 + land.int + land.fee + land.eq,
       kB: dev + build.int + build.fee + build.eq,
@@ -143,7 +172,7 @@ export function costParams(g) {
     cache.set(key, c);
     return c;
   };
-  return { itemized: true, hard: g.hard, soft, rate, at };
+  return { itemized: true, hard: g.hard, soft, rate, eqRate: er, at };
 }
 /** Cost stack for one building (for display). */
 /** Extra hard cost per gsf for a building of this many stories: g.midHardPrem at 5-6 stories, g.hiHardPrem above 6. */
@@ -186,6 +215,29 @@ export function residualLand(rev, gsf, units, cp, g, hurdle = g.hurdle) {
   return Math.min((rev / (1 + g.minProfitPct) - gsf * c.kB) / c.kL, (rev - g.minProfit - gsf * c.kB) / c.kL);
 }
 
+/**
+ * Rental operating costs for a year of effective revenue egi (after vacancy) and n units. With g.opexPct (default)
+ * opex is that share of egi, plus reserves per unit, plus property tax at g.rentTaxRate on the stabilized value;
+ * value = (egi - opex - reserves) / (cap rate + tax rate). Without it, the older flat g.opexUnit per unit (tax included).
+ */
+export function rentOps(g, egi, n) {
+  const res = n * (g.reserveUnit || 0);
+  if (g.opexPct == null) { const opex = n * (g.opexUnit + (g.reserveUnit || 0)), noi = egi - opex; return { opex, tax: 0, noi, value: noi / g.capRate }; }
+  const ox = egi * g.opexPct, tr = g.rentTaxRate || 0, value = (egi - ox - res) / (g.capRate + tr), tax = value * tr;
+  return { opex: ox + res, tax, noi: egi - ox - res - tax, value };
+}
+/** Rental economics per net sf per year at a market rent of rentPsf ($/nsf/yr): egi, opex, tax, noi, value. */
+export function rentPsfEcon(g, rentPsf) {
+  const egi = rentPsf * (1 - g.vacancy), o = rentOps(g, egi, 1 / g.rentUnitNsf);
+  return { egi, ...o };
+}
+
+/** Plain-English description of the rental operating costs, for answers and notes. */
+export function opexWords(g) {
+  if (g.opexPct == null) return `$${Math.round(g.opexUnit + (g.reserveUnit || 0)).toLocaleString("en-US")} per unit of operating cost and reserves`;
+  return `${Math.round(g.opexPct * 1000) / 10}% of revenue for operating costs, $${Math.round(g.reserveUnit || 0).toLocaleString("en-US")} per unit of reserves and property tax at $${(g.rentTaxRate * 1000).toFixed(2)} per $1,000 of value`;
+}
+
 /** Rental operating statement and stabilized value for one building. */
 export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const rentPsf = (lot.rent || 0) * 12 / g.rentUnitNsf; // $ per net sf per year, above grade
@@ -194,16 +246,14 @@ export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const gpr = gprMkt - izLoss;
   const vac = gpr * g.vacancy;
   const egi = gpr - vac;
-  const opex = b.units * (g.opexUnit + g.reserveUnit);
-  const noi = egi - opex;
-  const value = noi / g.capRate;
+  const { opex, tax, noi, value } = rentOps(g, egi, b.units);
   const rev = value * (1 - g.rentSaleCost) * up;
   let cost = totalCost(lot.land, b.gsf, b.units, cp);
   if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
   const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= reqPoc(cost, g, g.rentHurdle));
-  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
+  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, tax, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
 }
 
 /**
@@ -222,7 +272,7 @@ export function additionOption(lot, s, g, fpLo, cp) {
   const h = Math.min(g.storiesLo, exSt + (g.addUp ? 1 : 0));
   const out = Math.max(0, fpLo - exFp) * Math.min(exSt, g.storiesLo);
   let gsf = Math.max(0, fpLo * h - liv);
-  const eff = g.effSmall;
+  const eff = effFor(g, h, true);
   if (g.capLo) gsf = Math.min(gsf, g.smallGsf - 1, (g.smallUnits * g.unitNsf) / eff - 1e-6);
   const units = INT(gsf * eff / g.unitNsf);
   if (units < 1) return { gsf, units: 0, eff, nsf: 0, rev: 0, cost: 0, profit: 0, poc: -1, viable: 0, exFp, out };
@@ -569,7 +619,7 @@ export const VARIABLES = {
   devSoft: { label: "Development soft cost", unit: "usd", scope: "global",
     set: (p, s, v) => { const g = p.globals, t = devSoft(g); for (const k of SOFT_ITEMS) g[k] = t > 0 ? g[k] * v / t : v / SOFT_ITEMS.length; }, get: (p) => devSoft(p.globals) },
   prime: { label: "Prime rate", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.prime = v; }, get: (p) => p.globals.prime },
-  equityRate: { label: "Cost of equity", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.equityRate = v; }, get: (p) => p.globals.equityRate },
+  equityRate: { label: "Cost of equity spread over SOFR", unit: "pct", scope: "global", set: (p, s, v) => { if (p.globals.eqSpread != null) p.globals.eqSpread = v; else p.globals.equityRate = v; }, get: (p) => p.globals.eqSpread ?? p.globals.equityRate },
   ltc: { label: "Construction leverage (loan to cost)", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.ltc = v; }, get: (p) => p.globals.ltc },
   landLtv: { label: "Land debt share", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.landLtv = v; }, get: (p) => p.globals.landLtv },
   bmLarge: { label: "Construction months, larger projects", unit: "mo", scope: "global", set: (p, s, v) => { p.globals.bmLarge = v; }, get: (p) => p.globals.bmLarge },
@@ -588,11 +638,14 @@ export const VARIABLES = {
     set: (p, s, v, base) => { for (const z in p.zips) p.zips[z].rent = base.zips[z].rent * v; }, get: () => 1 },
   capRate: { label: "Cap rate", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.capRate = v; }, get: (p) => p.globals.capRate },
   opexUnit: { label: "Operating expenses per unit", unit: "usd", scope: "global", rental: true, set: (p, s, v) => { p.globals.opexUnit = v; }, get: (p) => p.globals.opexUnit },
+  opexPct: { label: "Operating expenses (% of revenue after vacancy)", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.opexPct = v; }, get: (p) => p.globals.opexPct },
   vacancy: { label: "Vacancy and credit loss", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.vacancy = v; }, get: (p) => p.globals.vacancy },
   rentUnitNsf: { label: "Rental average unit size", unit: "sf", scope: "global", rental: true, set: (p, s, v) => { p.globals.rentUnitNsf = v; }, get: (p) => p.globals.rentUnitNsf },
   izRentDisc: { label: "Inclusionary rent discount", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.izRentDisc = v; }, get: (p) => p.globals.izRentDisc },
   rentHurdle: { label: "Rental profit-on-cost hurdle", unit: "pct", scope: "global", rental: true, set: (p, s, v) => { p.globals.rentHurdle = v; }, get: (p) => p.globals.rentHurdle },
   effLarge: { label: "Efficiency, large building", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.effLarge = v; }, get: (p) => p.globals.effLarge },
+  eff5: { label: "Efficiency, 5 stories and over", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.eff5 = v; }, get: (p) => p.globals.eff5 },
+  eff4: { label: "Efficiency, 4 stories and under", unit: "pct", scope: "global", set: (p, s, v) => { p.globals.eff4 = v; }, get: (p) => p.globals.eff4 },
 };
 
 /**

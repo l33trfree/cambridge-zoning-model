@@ -36,9 +36,9 @@
   "effSmall": 0.9,
   "effLarge": 0.82,
   "unitNsf": 1200.0,
-  "hard": 375.0,
-  "midHardPrem": 20,
-  "hiHardPrem": 100,
+  "hard": 355,
+  "midHardPrem": 30,
+  "hiHardPrem": 95,
   "soft": 150.0,
   "saleCost": 0.05,
   "landPrem": 0.0,
@@ -59,7 +59,7 @@
   "costMode": "itemized",
   "sDesign": 46,
   "preScaleCut": 0.5,
-  "hardCut": 25,
+  "hardCut": 0,
   "hardScaleLo": 10000,
   "hardScaleHi": 25000,
   "preScaleLo": 10000,
@@ -93,7 +93,19 @@
   "addOn": 0,
   "exStories": 2.5,
   "addHardPrem": 0.15,
-  "addUp": 1
+  "addUp": 1,
+  "sDesignBig": 35,
+  "effByStories": 1,
+  "eff4": 0.87,
+  "eff5": 0.82,
+  "opexPct": 0.16,
+  "rentTaxRate": 0.00512,
+  "sofr": 0.039,
+  "eqSpread": 0.16,
+  "bmBig": 24,
+  "sellBig": 12,
+  "timeScaleLo": 10000,
+  "timeScaleHi": 25000
  },
  "zips": {
   "02138": {
@@ -315,17 +327,17 @@
   "hard": {
    "label": "Hard cost per gross sf",
    "unit": "usd",
-   "note": "From Raffi (updated 12/13/2026 from $400)."
+   "note": "From Raffi (12/20/2026): $355/gsf for buildings of 4 stories and under (was $375). 5-6 stories add the mid premium ($385 total); 7+ add the high premium ($450 total)."
   },
   "midHardPrem": {
    "label": "Hard-cost premium, 5 or 6 stories",
    "unit": "usd",
-   "note": "From Raffi (12/2026): +$20/gsf on hard cost for a 5- or 6-story building."
+   "note": "From Raffi (12/20/2026): +$30/gsf, so $385/gsf for a 5- or 6-story building."
   },
   "hiHardPrem": {
    "label": "Hard-cost premium, over 6 stories",
    "unit": "usd",
-   "note": "From Raffi (12/2026): +$100/gsf on hard cost at 7 stories and above."
+   "note": "From Raffi (12/20/2026): +$95/gsf, so $450/gsf at 7 stories and above (non-union). Union labor would be about $550/gsf."
   },
   "soft": {
    "label": "Flat soft cost per gross sf (workbook method)",
@@ -425,7 +437,7 @@
   "hardCut": {
    "label": "Hard-cost reduction for large buildings",
    "unit": "usd",
-   "note": "Per gross sf. Hard cost slides down by this much, linearly from 10,000 gsf to 25,000 gsf and above: $375 at 10,000 gsf to $350 at 25,000+ gsf at the defaults. Height premiums are added on top."
+   "note": "Per gross sf. Off by default since the 12/20/2026 per-height hard costs; when set, hard cost slides down by this much, linearly from 10,000 gsf to 25,000 gsf and above. Height premiums are added on top."
   },
   "hardScaleLo": {
    "label": "Hard-cost reduction starts above (gross sf)",
@@ -495,7 +507,7 @@
   "equityRate": {
    "label": "Cost of equity (per year)",
    "unit": "pct",
-   "note": "Return charged on the equity share, compounded over the hold."
+   "note": "Superseded by SOFR + equity spread; used only if the spread is removed."
   },
   "effLo": {
    "label": "Efficiency, lower (4-story + basement) option",
@@ -601,6 +613,66 @@
    "label": "Additions can add a floor",
    "unit": "bool",
    "note": "1 = add one floor on top (never more than one, nor above the no-inclusionary height) as well as building outward; 0 = outward / back-yard additions only, at the existing height."
+  },
+  "sDesignBig": {
+   "label": "Design and pre-construction at the large-building size",
+   "unit": "usd",
+   "note": "From Raffi (12/20/2026): pre-development cost per gsf scales down from the full amount at 10,000 gsf to this at 25,000 gsf and above."
+  },
+  "effByStories": {
+   "label": "Efficiency set by height",
+   "unit": "bool",
+   "note": "1 = net-to-gross by stories (default, from Raffi 12/20/2026); 0 = the workbook's small / large building test."
+  },
+  "eff4": {
+   "label": "Efficiency, 4 stories and under",
+   "unit": "pct",
+   "note": "From Raffi (12/20/2026): floorplate efficiency for buildings of 4 stories or fewer."
+  },
+  "eff5": {
+   "label": "Efficiency, 5 stories and over",
+   "unit": "pct",
+   "note": "From Raffi (12/20/2026): 82% for 5- and 6-story buildings; also used above 6 stories."
+  },
+  "opexPct": {
+   "label": "Operating expenses (% of effective revenue)",
+   "unit": "pct",
+   "note": "From Raffi (12/20/2026): 16% of rent after vacancy, not counting property tax, which is its own line."
+  },
+  "rentTaxRate": {
+   "label": "Property tax rate on rental value",
+   "unit": "pct",
+   "note": "Cambridge FY2027 residential rate, $5.12 per $1,000 of value. Charged on the stabilized value, so value = (revenue after vacancy - opex - reserves) / (cap rate + tax rate)."
+  },
+  "sofr": {
+   "label": "SOFR",
+   "unit": "pct",
+   "note": "Secured overnight financing rate, about 3.9% in mid-December 2026. Update to today's rate."
+  },
+  "eqSpread": {
+   "label": "Cost of equity spread over SOFR",
+   "unit": "pct",
+   "note": "From Raffi (12/20/2026): equity is charged SOFR + 16% a year, for condos and rentals."
+  },
+  "bmBig": {
+   "label": "Construction months, large buildings",
+   "unit": "mo",
+   "note": "From Raffi (12/20/2026): 24 months for buildings of 25,000 gsf and above."
+  },
+  "sellBig": {
+   "label": "Sell-out or lease-up months, large buildings",
+   "unit": "mo",
+   "note": "From Raffi (12/20/2026): 12 months for buildings of 25,000 gsf and above."
+  },
+  "timeScaleLo": {
+   "label": "Longer schedule starts above (gross sf)",
+   "unit": "sf",
+   "note": "At or below this size the unit-count schedule and the base sell-out months apply."
+  },
+  "timeScaleHi": {
+   "label": "Full large-building schedule at (gross sf)",
+   "unit": "sf",
+   "note": "At or above this size, construction takes at least the large-building months and sell-out the large-building months; linear in between."
   }
  },
  "classNotes": {

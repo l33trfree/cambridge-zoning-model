@@ -20,7 +20,7 @@ function defaults() {
   return {
     scen: clone(CE.DEFAULT_SCENARIOS), city: clone(CE.DEFAULT_CITY), rules: clone(CE.DEFAULT_RULES),
     include: CE.defaultInclude(C.classes), zips: clone(D.zips),
-    g: { tenure: "size", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime, pbGsf: D.globals.pbGsf, pbMonths: D.globals.pbMonths },
+    g: { tenure: "size", hard: D.globals.hard, minProfit: D.globals.minProfit, prime: D.globals.prime, sofr: D.globals.sofr, eqSpread: D.globals.eqSpread, pbGsf: D.globals.pbGsf, pbMonths: D.globals.pbMonths },
     mapK: "s1",
   };
 }
@@ -45,9 +45,9 @@ function load() {
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
     }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
-    if (s && s.v < 8 && s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } // v8: $20 at 5-6 stories, $100 at 7+
+    if (s && s.v < 13) { if (s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } if (s.g) { delete s.g.hard; delete s.g.hardCut; } } // v13: $355 up to 4 stories, $385 at 5-6, $450 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 12) {
+    if (s && s.v >= 1 && s.v <= 13) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -60,7 +60,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 12, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 13, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -186,11 +186,13 @@ function buildControls() {
     <details class="grp"><summary>Where the CDD amendments apply<span class="chg"></span></summary>${famChk("city.cddFams", ["res1", "resHi"])}</details>
     <details class="grp"><summary>Prices and costs<span class="chg"></span></summary>
       ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}
-      ${num("g.hard", "Hard cost ($/gsf)", "usd", [250, 600, 5])}
-      ${num("g.hardCut", "Hard-cost cut for large buildings ($/gsf)", "usd", [0, 100, 5], "Slides in from 10,000 gsf to the full cut at 25,000 gsf and above: $375 → $350 at the defaults.")}
-      ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5])}
-      ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5])}
-      ${num("g.rentEqSoftOnly", "Rentals: 16% equity return on soft costs only (1 = yes)", "n", [0, 1, 1], "0 charges it on the developer's whole equity share (land and hard cost too), as for condos.")}
+      ${num("g.hard", "Hard cost, up to 4 stories ($/gsf)", "usd", [250, 600, 5])}
+      ${num("g.hardCut", "Hard-cost cut for large buildings ($/gsf)", "usd", [0, 100, 5], "Off by default. Slides in from 10,000 gsf to the full cut at 25,000 gsf and above.")}
+      ${num("city.midHardPrem", "Extra hard cost for 5 or 6 stories ($/gsf)", "usd", [0, 150, 5], "Default +$30: $385/gsf at 5–6 stories.")}
+      ${num("city.hiHardPrem", "Extra hard cost at 7 stories and above ($/gsf)", "usd", [0, 250, 5], "Default +$95: $450/gsf at 7+ stories, assuming non-union labor. Union construction would be about <b>$550/gsf</b>.")}
+      ${num("g.sofr", "SOFR", "pct", [0, 0.08, 0.0005])}
+      ${num("g.eqSpread", "Cost of equity spread over SOFR", "pct", [0, 0.3, 0.005], "Equity costs SOFR + this a year (3.9% + 16% = 19.9% at the defaults), condos and rentals.")}
+      ${num("g.rentEqSoftOnly", "Rentals: equity return on soft costs only (1 = yes)", "n", [0, 1, 1], "0 charges it on the developer's whole equity share (land and hard cost too), as for condos.")}
       ${num("g.minProfit", "Minimum developer profit ($)", "usd", [0, 2000000, 50000])}
       ${num("g.prime", "Prime rate", "pct", [0.03, 0.1, 0.0025])}
       ${num("g.pbMonths", "Planning board: permitting months after design", "n", [0, 36, 1], "Applies to PUD and special-permit paths and to buildings at or above the size below; others take 6 months.")}

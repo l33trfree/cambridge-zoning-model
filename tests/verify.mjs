@@ -25,6 +25,8 @@ p.globals.addOn = 0; // the workbook only tears down
 p.globals.tenure = "condo"; // the workbook is for-sale only
 p.globals.midHardPrem = 0; p.globals.hiHardPrem = 0; // the workbook has no height premium
 p.globals.hardCut = 0; // nor a size-based hard-cost cut
+p.globals.hard = 375; // the workbook's hard cost (the site default is now set per height)
+p.globals.effByStories = 0; // efficiency by the small / large building test, not by height
 p.globals.baseCase = null; // workbook compares each case to itself
 for (const z in X.workbookZips) Object.assign(p.zips[z], X.workbookZips[z]); // the workbook's sale prices
 const cmp = compare(P, p);

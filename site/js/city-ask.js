@@ -202,8 +202,8 @@ function diagnose(env, mask, k, T) {
 function market(env, zip) {
   const g = env.run.ctx.p.globals, z = env.run.ctx.p.zips[zip] || env.run.ctx.p.zips["02139"];
   const rentPsf = (z.rent * 12) / g.rentUnitNsf;
-  const noiPsf = rentPsf * (1 - g.vacancy) - (g.opexUnit + g.reserveUnit) / g.rentUnitNsf;
-  return { rent: z.rent, rentPsf, noiPsf, rentVal: (noiPsf / g.capRate) * (1 - g.rentSaleCost), condoVal: z.above * (1 - g.saleCost), above: z.above, g };
+  const ec = E.rentPsfEcon(g, rentPsf), noiPsf = ec.noi;
+  return { rent: z.rent, rentPsf, noiPsf, rentVal: ec.value * (1 - g.rentSaleCost), condoVal: z.above * (1 - g.saleCost), above: z.above, g };
 }
 const topZip = (D) => [...D.zips.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 
@@ -278,7 +278,7 @@ function whyBlock(env, M, k, T, Q) {
   // rentals vs condos context
   if (mk && T !== "condo") {
     const rv = mk.rentVal, cv = mk.condoVal;
-    lines.push(`<p><b>Rents against condo prices${zip ? ` (zip ${zip}, where most of these parcels are)` : ""}:</b> $${fmt.int(mk.rent)}/month for an ${fmt.int(g.rentUnitNsf)} sf unit is $${fmt.int(mk.rentPsf)} per net sf a year. After ${fmt.pct(g.vacancy)} vacancy and $${fmt.int(g.opexUnit + g.reserveUnit)} per unit of operating cost and reserves, that leaves $${fmt.int(mk.noiPsf)}. At a ${fmt.pct(g.capRate, 2)} cap rate, a finished rental building is worth about <b>$${fmt.int(rv)}/nsf</b>, against <b>$${fmt.int(cv)}/nsf</b> net for condos ($${fmt.int(mk.above)} less ${fmt.pct(g.saleCost)} sales cost). ${rv < cv ? `Rentals are worth ${fmt.pct(1 - rv / cv)} less per sf than condos, so they clear the same costs on fewer parcels.` : "Rentals are worth as much or more per sf than condos here."} Rental units are also smaller (${fmt.int(g.rentUnitNsf)} sf against ${fmt.int(g.unitNsf)} sf), so each building carries more per-unit operating cost.</p>`);
+    lines.push(`<p><b>Rents against condo prices${zip ? ` (zip ${zip}, where most of these parcels are)` : ""}:</b> $${fmt.int(mk.rent)}/month for an ${fmt.int(g.rentUnitNsf)} sf unit is $${fmt.int(mk.rentPsf)} per net sf a year. After ${fmt.pct(g.vacancy)} vacancy, ${E.opexWords(g)}, that leaves $${fmt.int(mk.noiPsf)}. At a ${fmt.pct(g.capRate, 2)} cap rate, a finished rental building is worth about <b>$${fmt.int(rv)}/nsf</b>, against <b>$${fmt.int(cv)}/nsf</b> net for condos ($${fmt.int(mk.above)} less ${fmt.pct(g.saleCost)} sales cost). ${rv < cv ? `Rentals are worth ${fmt.pct(1 - rv / cv)} less per sf than condos, so they clear the same costs on fewer parcels.` : "Rentals are worth as much or more per sf than condos here."} Rental units are also smaller (${fmt.int(g.rentUnitNsf)} sf against ${fmt.int(g.unitNsf)} sf), so the same building yields more, smaller units.</p>`);
   }
   if (T === "rental" && st.g.tenure === "size") lines.push(`<p class="small muted">The header's tenure rule builds rentals only where a building has more than ${fmt.int(g.rentalOver ?? 20)} units; ${fmt.int(D.big)} of the eligible parcels here have room for that, and ${fmt.int(D.ruleRental)} end up as viable rentals under the rule. This answer tests every parcel as a rental.</p>`);
   if (T === "condo" && st.g.tenure === "size") lines.push(`<p class="small muted">The header's tenure rule makes buildings over ${fmt.int(g.rentalOver ?? 20)} units rentals; this answer tests every parcel as condos, including additions to existing buildings where no teardown pencils.</p>`);
