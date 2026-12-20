@@ -301,6 +301,7 @@ export function totals(C, ev, mask = null) {
     if (ev.rental[i]) { t.rental++; t.rentalUnits += ev.units[i]; } else t.condoUnits += ev.units[i];
   }
   t.izUnits = Math.round(t.izUnits);
+  t.condoParcels = t.viable - t.rental;
   return t;
 }
 

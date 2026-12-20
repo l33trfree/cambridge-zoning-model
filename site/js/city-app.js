@@ -247,6 +247,7 @@ function renderHeader() {
       <div class="v">${fmt.int(t.units)} <small>units</small></div>
       <div class="s">${d(b.units, t.units)} ${k !== "base" ? "vs baseline · " : ""}${fmt.int(t.viable)} viable parcels · ${fmt.int(t.izUnits)} inclusionary units</div>
       <div class="s"><b>${fmt.int(t.condoUnits)}</b> condo units · <b>${fmt.int(t.rentalUnits)}</b> rental units</div>
+      <div class="s"><b>${fmt.int(t.viable - t.rental)}</b> condo-viable parcels · <b>${fmt.int(t.rental)}</b> rental-viable parcels</div>
       ${k !== "base" ? "" : `<div class="s">Inclusionary ${fmt.pct(sc.iz)} · no abatement · ${sc.cdd ? "CDD amendments" : "current setbacks"}</div>`}</div>`;
   };
   $("#scards").innerHTML = SK.map(card).join("");
@@ -287,7 +288,7 @@ function renderScenarios() {
   const t = run.t;
   $("#scNote").textContent = `${fmt.int(C.n)} parcels citywide; ${fmt.int(t.base.parcels)} are in a district that allows housing and in an included property class. Each scenario is shown as if it passes in full.`;
   const rows = [
-    ["Viable parcels", "viable"], ["Units on viable parcels", "units"], ["of which condo units", "condoUnits"], ["of which rental units", "rentalUnits"], ["Net new units (less existing units)", "netUnits"],
+    ["Viable parcels", "viable"], ["Units on viable parcels", "units"], ["of which condo units", "condoUnits"], ["of which rental units", "rentalUnits"], ["Condo-viable parcels", "condoParcels"], ["Rental-viable parcels", "rental"], ["Net new units (less existing units)", "netUnits"],
     ["Inclusionary (affordable) units", "izUnits"], ["Projects over 4 stories", "tall"], ["Viable parcels getting the abatement", "abated"], ["Parcels built through a PUD special permit", "pud"], ["Units on those PUD parcels", "pudUnits"], ["Eligible parcels held down by an overlay height limit", "capped"], ["Gross sf built", "gsf"],
   ];
   const f = (m, v) => (m === "gsf" ? fmt.sf(v) : fmt.int(v));
