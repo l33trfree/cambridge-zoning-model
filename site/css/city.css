@@ -41,3 +41,7 @@ table.data td small{white-space:nowrap}
 #csqTable td:first-child{min-width:15em}
 #csqTable td:last-child{min-width:16em}
 #csqTable td.guess{color:var(--coral)}
+.seg.tenf{display:inline-flex;flex-wrap:wrap;background:var(--soft);border:1px solid var(--line);margin:0 0 8px}
+.seg.tenf button{color:var(--ink)}
+.seg.tenf button[aria-checked=true]{background:var(--acc);color:var(--card)}
+.seg.tenf .seglab{color:var(--mut)}

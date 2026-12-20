@@ -7,7 +7,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const LS = "c1city:v1";
 
 let C, D, SH, run, st, DEF;
-const ui = { page: 0, q: "", zone: "", status: "", sel: -1, mapShow: { 0: false, 1: true, 2: true, 3: true, 4: true }, zones: true, central: true };
+const ui = { page: 0, q: "", zone: "", status: "", sel: -1, mapShow: { 0: false, 1: true, 2: true, 3: true, 4: true }, zones: true, central: true, mapTen: "all" };
 const SK = CE.SCEN_KEYS;
 const SCOL = { base: "var(--cur)", s1: "var(--prop)", s2: "var(--c3)" };
 const STATUS_COLORS = { 0: "#8a8f98", 1: "var(--good)", 2: "var(--bad)", 3: "var(--gain)", 4: "var(--none)" };
@@ -419,10 +419,18 @@ function stat(i) {
   if (st.mapK === "base") return run.ev.base.ok[i] ? (run.ev.base.viable[i] ? 1 : 4) : 0;
   return CE.status(run.ev.base, run.ev[st.mapK], i);
 }
+/** Map tenure filter: viable parcels show only if built as the chosen tenure (in the scenario shown, or in the baseline for parcels that lose viability). Non-viable and excluded parcels are not filtered. */
+function tenOk(i, k) {
+  if (ui.mapTen === "all" || k === 0 || k === 4) return true;
+  const rental = run.ev[k === 2 ? "base" : st.mapK].rental[i];
+  return ui.mapTen === "rental" ? !!rental : !rental;
+}
+const shown = (i) => { const k = stat(i); return ui.mapShow[k] && tenOk(i, k); };
 function renderMap() {
   $("#mapTitle").textContent = st.mapK === "base" ? "Where redevelopment pencils today" : `Where ${st.scen[st.mapK].short} wins and loses parcels against the baseline`;
   const counts = [0, 0, 0, 0, 0];
-  for (let i = 0; i < C.n; i++) counts[stat(i)]++;
+  for (let i = 0; i < C.n; i++) { const k = stat(i); if (tenOk(i, k)) counts[k]++; }
+  $("#mapTen").innerHTML = `<span class="seglab">Show:</span>` + [["all", "Condos and rentals"], ["condo", "Condos only"], ["rental", "Rentals only"]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${ui.mapTen === v}" data-mt="${v}">${l}</button>`).join("");
   const legend = st.mapK === "base" ? [[1, "Viable"], [4, "Not viable"], [0, "Excluded or no housing"]] : [[1, STATUS_LABEL[1]], [2, STATUS_LABEL[2]], [3, STATUS_LABEL[3]], [4, STATUS_LABEL[4]], [0, STATUS_LABEL[0]]];
   $("#mapLegend").innerHTML = legend.map(([k, l]) => `<label><input type="checkbox" data-ms="${k}" ${ui.mapShow[k] ? "checked" : ""}><i style="background:${STATUS_COLORS[k]}"></i>${l} · ${fmt.int(counts[k])}</label>`).join("") +
     (ui.zones ? `<span class="zkey">${Object.entries(CE.FAMILIES).map(([f, l]) => `<span><i style="background:${FAM_COL[f]}"></i>${esc(l.replace(/ \(.*\)/, ""))}</span>`).join("")}</span>` : "");
@@ -451,7 +459,7 @@ function renderMap() {
     if (!ui.mapShow[k]) continue;
     ctx.fillStyle = colOf(STATUS_COLORS[k]);
     for (let i = 0; i < C.n; i++) {
-      if (stat(i) !== k || !C.lat[i]) continue;
+      if (stat(i) !== k || !C.lat[i] || !tenOk(i, k)) continue;
       ctx.beginPath(); ctx.arc(X(C.lon[i]), Y(C.lat[i]), k === 2 || k === 3 ? 2.6 : 1.7, 0, 7); ctx.fill();
     }
   }
@@ -466,7 +474,7 @@ function renderMap() {
 function nearest(x, y) {
   let best = -1, bd = 64;
   for (let i = 0; i < C.n; i++) {
-    if (!ui.mapShow[stat(i)]) continue;
+    if (!shown(i)) continue;
     const dx = mapPts[2 * i] - x, dy = mapPts[2 * i + 1] - y, d = dx * dx + dy * dy;
     if (d < bd) { bd = d; best = i; }
   }
@@ -478,13 +486,14 @@ function bindMap() {
     if (!mapPts) return;
     const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, i = nearest(x, y);
     if (i < 0) { tip.style.display = "none"; return; }
-    tip.innerHTML = `<div class="th">${esc(C.addr[i] || C.id[i])}</div>${esc(C.zones[C.zone[i]])} · ${fmt.int(C.area[i])} sf · ${STATUS_LABEL[stat(i)]}`;
+    tip.innerHTML = `<div class="th">${esc(C.addr[i] || C.id[i])}</div>${esc(C.zones[C.zone[i]])} · ${fmt.int(C.area[i])} sf · ${STATUS_LABEL[stat(i)]}${(() => { const k = stat(i); if (k < 1 || k > 3) return ""; return ` · ${run.ev[k === 2 ? "base" : st.mapK].rental[i] ? "rental" : "condo"}`; })()}`;
     tip.style.display = "block";
     tip.style.left = Math.min(x + 12, cv.clientWidth - tip.offsetWidth - 4) + "px"; tip.style.top = y + 12 + "px";
   });
   cv.addEventListener("pointerleave", () => { tip.style.display = "none"; });
   cv.addEventListener("click", (ev) => { const r = cv.getBoundingClientRect(), i = nearest(ev.clientX - r.left, ev.clientY - r.top); if (i >= 0) $("#mapDetail").innerHTML = detail(i); });
   $("#mapLegend").addEventListener("change", (ev) => { const k = ev.target.dataset.ms; if (k != null) { ui.mapShow[k] = ev.target.checked; renderMap(); } });
+  $("#mapTen").addEventListener("click", (ev) => { const b = ev.target.closest("[data-mt]"); if (b) { ui.mapTen = b.dataset.mt; renderMap(); } });
   $("#mapZones").addEventListener("change", (ev) => { ui.zones = ev.target.checked; renderMap(); });
   $("#mapCentral").addEventListener("change", (ev) => { ui.central = ev.target.checked; renderMap(); });
   const mapRO = new ResizeObserver(() => { if (view() === "map" && run) renderMap(); });
