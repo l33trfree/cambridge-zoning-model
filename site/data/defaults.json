@@ -80,7 +80,7 @@
   "minProfit": 600000,
   "minProfitPct": 0.03,
   "eqInCost": 1,
-  "rentEqSoftOnly": 1,
+  "rentEqSoftOnly": 0,
   "siteMonths": 6,
   "permitMonths": 6,
   "pbMonths": 12,
@@ -544,7 +544,7 @@
   "rentEqSoftOnly": {
    "label": "Rentals: equity return on soft costs only",
    "unit": "choice",
-   "note": "1 = for rentals the cost of equity is charged only on soft costs (design, permits, insurance, closing, contingency), not on land or hard cost; 0 = same as condos."
+   "note": "From Raffi (12/20/2026): rentals carry the equity return on construction as well, the same as condos (0). 1 = only on soft costs (design, permits, insurance, closing, contingency)."
   },
   "eqInCost": {
    "label": "Count the equity return as a cost",

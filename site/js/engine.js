@@ -153,7 +153,8 @@ export function costParams(g) {
   const soft = devSoft(g);
   const rate = g.prime + g.debtSpread;
   // planning-board projects (g.pbForce, or gross sf at least g.pbGsf) take g.pbMonths (+ g.pbExtra) of permitting after design
-  const permitFor = (gsf) => (g.pbForce || (g.pbGsf > 0 && gsf >= g.pbGsf) ? (g.pbMonths ?? 12) + (g.pbExtra || 0) : g.permitMonths);
+  // g.permitCutMonths: months taken off each project's permitting, whichever path it takes (by right or Planning Board)
+  const permitFor = (gsf) => Math.max(0, (g.pbForce || (g.pbGsf > 0 && gsf >= g.pbGsf) ? (g.pbMonths ?? 12) + (g.pbExtra || 0) : g.permitMonths) - (g.permitCutMonths || 0));
   const er = eqRate(g);
   const eqF = (mo) => (g.eqInCost ? Math.pow(1 + er, mo / 12) - 1 : 0);
   const cache = new Map();

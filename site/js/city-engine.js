@@ -381,7 +381,7 @@ export function status(a, b, i) {
 /**
  * Policy mechanisms that cut development cost, each as a share of value it is worth (v), measured on the
  * buildings that pencil in run ev (median over parcels). Value is taken as cost x (1 + minimum profit), i.e. a
- * project right at the viability line. Condos carry equity on every dollar; rentals on soft costs only (g.rentEqSoftOnly).
+ * project right at the viability line. Rentals carry equity on soft costs only if g.rentEqSoftOnly is set.
  * mods: { key: (g) => g' } — each returns the globals with that mechanism applied.
  */
 export function mechanismValues(C, ctx, ev, mods) {

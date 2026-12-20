@@ -46,12 +46,13 @@ function load() {
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
     }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
+    if (s && s.v < 17 && s.g) delete s.g.rentEqSoftOnly; // v17: rentals carry equity on construction too
     if (s && s.v < 16) for (const z in s.zips || {}) { delete s.zips[z].above; delete s.zips[z].below; } // v16: sale prices $50/sf lower
     if (s && s.v < 15) { for (const z in s.zips || {}) delete s.zips[z].rent; if (s.city?.massCom) delete s.city.massCom.f1; } // v15: 700 sf rental units (rents scaled), 50% ground-floor commercial
     if (s && s.v < 14 && s.scen?.s1) delete s.scen.s1.name; // v14: Scenario 1's 10% inclusionary in corridors only
     if (s && s.v < 13) { if (s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } if (s.g) { delete s.g.hard; delete s.g.hardCut; } } // v13: $355 up to 4 stories, $385 at 5-6, $450 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 16) {
+    if (s && s.v >= 1 && s.v <= 17) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -64,7 +65,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 16, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 17, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -286,14 +287,14 @@ function renderMechanisms(g, rentPsf, a) {
   if (!run) { $("#insMech").innerHTML = ""; return; }
   const er = E.eqRate(g), blend = 0.5 * er + 0.5 * LOAN_FUND_RATE;
   const mods = {
-    permit6: (x) => ({ ...x, permitMonths: Math.max(0, x.permitMonths - 6), pbMonths: Math.max(0, (x.pbMonths ?? 12) - 6) }),
+    permit6: (x) => ({ ...x, permitCutMonths: 6 }),
     fee75: (x) => ({ ...x, permitCut: 0.75 }),
     loan: (x) => (x.eqSpread != null ? { ...x, eqSpread: blend - (x.sofr || 0) } : { ...x, equityRate: blend }),
   };
   const mv = CE.mechanismValues(C, run.ctx, run.ev.base, mods);
   const iz = (v) => CE.izEquivalent(v, g, rentPsf);
   const rows = [
-    ["Permitting 6 months faster", `Permitting ${g.permitMonths} → ${Math.max(0, g.permitMonths - 6)} months (Planning Board ${g.pbMonths ?? 12} → ${Math.max(0, (g.pbMonths ?? 12) - 6)}): less land carry, interest and equity return`, mv.permit6],
+    ["Permitting 6 months faster", `6 months off each project's timeline (by-right permitting ${g.permitMonths} → ${Math.max(0, g.permitMonths - 6)} months, or Planning Board ${g.pbMonths ?? 12} → ${Math.max(0, (g.pbMonths ?? 12) - 6)}; a project takes one path): less land carry, interest and equity return`, mv.permit6],
     ["Loan fund for half of equity", `Half of the equity at ${fmt.pct(LOAN_FUND_RATE, 0)} instead of ${fmt.pct(er, 1)} (SOFR + ${fmt.pct(g.eqSpread ?? 0, 0)}), a blended ${fmt.pct(blend, 1)}`, mv.loan],
     ["Building permit fee cut 75%", `Fee of ${fmt.pct(g.permitFee || 0, 0)} of construction cost cut to ${fmt.pct((g.permitFee || 0) * 0.25, 1)}`, mv.fee75],
     ...INS_YEARS.map((y) => { const v = CE.abatementValue({ ...a, full: y, phase: 0 }); return [`Tax abatement, ${y} years`, `Full abatement for ${y} years, worth ${fmt.pct(v, 1)} of value`, { condo: v, rental: v, abate: 1 }]; }),
@@ -302,7 +303,7 @@ function renderMechanisms(g, rentPsf, a) {
     const c = iz(v.condo).condo, r = iz(v.rental).rental;
     return `<tr><td>${n}</td><td class="small">${w}</td><td>${v.abate ? fmt.pct(v.condo, 1) : `${fmt.pct(v.condo, 1)} / ${fmt.pct(v.rental, 1)}`}</td><td>${fmt.pct(c, 1)}</td><td>${fmt.pct(r, 1)}</td></tr>`;
   }).join("")}</tbody>`;
-  $("#insMechNote").textContent = `The share of units that could be inclusionary and leave the project where it was without the mechanism. Cost-side mechanisms are measured on the ${fmt.int(mv.permit6.n)} buildings that pencil in the baseline (median), with value taken as cost plus the ${fmt.pct(g.minProfitPct || 0, 0)} minimum profit, i.e. a project right at the viability line. Rentals carry an equity return on soft costs only, so the loan fund does less for them. Abatements are whole-bill figures, as in the chart above.`;
+  $("#insMechNote").textContent = `The share of units that could be inclusionary and leave the project where it was without the mechanism. Cost-side mechanisms are measured on the ${fmt.int(mv.permit6.n)} buildings that pencil in the baseline (median), with value taken as cost plus the ${fmt.pct(g.minProfitPct || 0, 0)} minimum profit, i.e. a project right at the viability line.${g.rentEqSoftOnly ? " Rentals carry an equity return on soft costs only, so the loan fund does less for them." : ""} Abatements are whole-bill figures, as in the chart above.`;
 }
 function abIZ() { const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || Object.values(st.zips)[0]; return CE.izEquivalent(CE.abatementValue(st.city.abatement), g, (z.rent * 12) / g.rentUnitNsf); }
 function syncDerived() {
