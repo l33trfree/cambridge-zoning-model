@@ -317,3 +317,4 @@ html.framed .pagenav{display:none}
 .pagenav a{color:#fff;text-decoration:none;border-radius:8px;padding:8px 14px;font-size:14px;min-height:38px;display:inline-flex;align-items:center}
 .pagenav a[aria-current=page]{background:var(--lime);color:var(--hdsel,#00463c);font-weight:600}
 .pagenav a:not([aria-current=page]):hover{background:rgba(255,255,255,.15)}
+.app[hidden],header.top[hidden],#cityView[hidden]{display:none !important}
