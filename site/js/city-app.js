@@ -39,6 +39,7 @@ function load() {
     if (s && s.v < 5 && s.scen?.s2) delete s.scen.s2.cdd; // v5: Scenario 2 leaves out the CDD amendments
     if (s && s.v < 7 && s.g) delete s.g.tenure; // v7: default tenure is condos, rental over 20 units
     if (s && s.v < 11 && s.city?.abatement) delete s.city.abatement.full; // v11: 10-year default
+    if (s && s.v < 12 && s.city?.abatement) delete s.city.abatement.growth; // v12: tax bill grows 2% a year; Fresh Pond and Alewife are corridors
     if (s && s.v < 10 && s.city) { // v10: planning-board year replaces the extra-month guesses
       for (const u of Object.values(s.city.puds || {})) delete u.months;
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
@@ -46,7 +47,7 @@ function load() {
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
     if (s && s.v < 8 && s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } // v8: $20 at 5-6 stories, $100 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 11) {
+    if (s && s.v >= 1 && s.v <= 12) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -59,7 +60,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 11, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 12, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -111,7 +112,7 @@ function sel(path, label, opts) {
   return `<div class="ctrl" data-path="${path}" data-unit="choice"><div class="lab"><span>${esc(label)}</span></div>
     <div class="row sel"><select id="s-${path.replace(/\W/g, "-")}" aria-label="${esc(label)}">${opts.map(([o, l]) => `<option value="${o}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>`;
 }
-const ABATE_WHERE = [["none", "No abatement"], ["corridors", "Corridor districts only"], ["all", "Everywhere"]];
+const ABATE_WHERE = [["none", "No abatement"], ["corridors", "Corridors only"], ["all", "Everywhere"]];
 const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inclusionary units"], ["iz", "Only inclusionary projects"]];
 /** Scenario title built from its settings, so the summary always says what the package contains. */
 function scenTitle(k) {
@@ -178,7 +179,10 @@ function buildControls() {
       ${num("city.limits.csqEdge", "Custom upzoning: edge stories (residence districts)", "n", [4, 15, 1])}
       ${num("city.limits.towerPrem", "Extra hard cost over 12 stories ($/gsf)", "usd", [0, 200, 5], "Optional, on top of the over-6-story premium. 0 = the over-6 premium covers towers.")}
     </details>
-    <details class="grp"><summary>Which districts are “corridors”<span class="chg"></span></summary>${famChk("city.corridors", ["mas", "cam", "bus", "off", "ind", "resHi", "sd"])}</details>
+    <details class="grp"><summary>What counts as a “corridor”<span class="chg"></span></summary>
+      <p class="muted small">Districts:</p>${famChk("city.corridors", ["mas", "cam", "bus", "off", "ind", "resHi", "sd"])}
+      <p class="muted small">Areas (every parcel in the overlay, whatever its district):</p>
+      <div class="classes">${Object.entries(CE.CORRIDOR_AREAS).map(([k, a]) => `<label><input type="checkbox" data-fam="${k}" data-list="city.corridorAreas" ${get("city.corridorAreas").includes(k) ? "checked" : ""}> ${esc(a.label)}</label>`).join("")}</div></details>
     <details class="grp"><summary>Where the CDD amendments apply<span class="chg"></span></summary>${famChk("city.cddFams", ["res1", "resHi"])}</details>
     <details class="grp"><summary>Prices and costs<span class="chg"></span></summary>
       ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}

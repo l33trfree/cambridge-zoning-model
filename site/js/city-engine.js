@@ -156,11 +156,19 @@ export const DEFAULT_SCENARIOS = {
   s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, abate: "corridors", abateWho: "iz", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
   s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "iz", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
+// Corridors defined by overlay districts rather than district families: a parcel in any of an area's overlays counts
+// as a corridor parcel for "corridor" abatements, whatever its base district.
+export const CORRIDOR_AREAS = {
+  freshPond: { label: "Fresh Pond / Alewife Brook Parkway (Parkway overlay)", overlays: ["Parkway", "Concord Avenue Parkway Subdistrict"] },
+  alewife: { label: "Alewife (overlay districts AOD-5, AOD-6, AOD-Q)", overlays: ["AOD-5", "AOD-6", "AOD-Q"] },
+  memorial: { label: "Memorial Drive (Memorial Drive overlay)", overlays: ["Memorial Drive"] },
+};
 export const DEFAULT_CITY = {
-  abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0, capture: 1 },
+  abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0.02, capture: 1 },
   midHardPrem: 20, // $/gsf added to hard cost for a 5- or 6-story building
   hiHardPrem: 100, // $/gsf added to hard cost for a building over 6 stories (concrete/steel, elevators)
   corridors: ["mas", "cam", "bus"],
+  corridorAreas: ["freshPond", "alewife"], // Memorial Drive is optional
   puds: DEFAULT_PUDS,
   limits: DEFAULT_LIMITS,
   cddFams: ["res1"],
@@ -177,7 +185,7 @@ function parcelSetup(C, i, ctx, sc) {
   let env = r.env === "res" ? (cddHere ? ctx.p.scenarios.proposed : ctx.p.scenarios.current) : COM_ENV;
   if (S.side33 && r.env === "res") env = { ...env, sideMin: 3, sideSum: 6 };
   const sHi = cddHere && S.izExempt ? (S.side33 ? { ...ctx.p.scenarios.current, sideMin: 3, sideSum: 6 } : ctx.p.scenarios.current) : null;
-  const corridor = ctx.city.corridors.includes(r.fam);
+  const corridor = ctx.city.corridors.includes(r.fam) || ctx.areaMask[i] === 1;
   const abate = S.abate === "all" || (S.abate === "corridors" && corridor);
   const lotThresh = S.noMinLot ? 0 : r.minLot;
   // heights: district rule, held down by the Harvard Square limit; PUD special-permit path offered separately
@@ -231,14 +239,16 @@ export function makeCtx(C, p, city, rules, scen, include) {
   const inc = new Uint8Array(C.n);
   const incCls = C.classes.map((c) => (include[c] ? 1 : 0));
   const ci = C.overlays.indexOf(CENTRAL), hi_ = C.overlays.indexOf(HARVARD);
-  const centralMask = new Uint8Array(C.n), hsqMask = new Uint8Array(C.n);
+  const centralMask = new Uint8Array(C.n), hsqMask = new Uint8Array(C.n), areaMask = new Uint8Array(C.n);
+  const areaOv = new Set((city.corridorAreas || []).flatMap((a) => CORRIDOR_AREAS[a]?.overlays || []).map((n) => C.overlays.indexOf(n)).filter((j) => j >= 0));
   for (let i = 0; i < C.n; i++) {
     inc[i] = incCls[C.cls[i]];
     if (C.ov[i].includes(ci)) centralMask[i] = 1;
     if (C.ov[i].includes(hi_)) hsqMask[i] = 1;
+    if (areaOv.size && C.ov[i].some((j) => areaOv.has(j))) areaMask[i] = 1;
   }
   gCache.clear();
-  return { p, city, rules, scen, inc, centralMask, hsqMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
+  return { p, city, rules, scen, inc, centralMask, hsqMask, areaMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
 }
 
 /**
