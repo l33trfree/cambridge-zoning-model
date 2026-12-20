@@ -243,7 +243,7 @@ function commit() {
   $("#undoBtn").disabled = !undoStack.length;
   save();
 }
-function save() { store.set({ source: D.source, sizeRule: 1, prem20: 1, preScale: 1, hardScale: 1, r1220: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
+function save() { store.set({ source: D.source, sizeRule: 1, prem20: 1, preScale: 1, hardScale: 1, r1220: 1, mp3: 1, p, caseKey, mixMode: ui.mixMode, types: ui.types, force6: ui.force6, showCases: ui.showCases }); }
 
 // ------------------------------------------------------------------ recompute
 let pending = false;
@@ -1078,6 +1078,7 @@ async function boot() {
       if (!saved.hardScale && saved.p.globals) for (const k of ["hardCut", "hardScaleLo", "hardScaleHi"]) delete saved.p.globals[k];
       if (!saved.prem20 && saved.p.globals) { delete saved.p.globals.midHardPrem; delete saved.p.globals.hiHardPrem; } // new default: $20 at 5-6 stories, $100 at 7+
       if (!saved.r1220 && saved.p.globals) for (const k of ["hard", "midHardPrem", "hiHardPrem", "hardCut", "preScaleCut", "equityRate", "effLo", "effSmall", "effLarge"]) delete saved.p.globals[k]; // 12/20: per-height hard cost and efficiency, SOFR + 16% equity
+      if (!saved.mp3 && saved.p.globals) delete saved.p.globals.minProfitPct; // 12/20: 3% of cost (was 5%)
       for (const k of ["globals", "include"]) if (saved.p[k]) p[k] = { ...p[k], ...saved.p[k] };
       p.globals.baseCase = D.globals.baseCase; p.globals.profitTest = D.globals.profitTest; p.globals.hurdle = D.globals.hurdle; p.globals.rentHurdle = D.globals.rentHurdle; // hurdle no longer user-set
       for (const z in p.zips) if (saved.p.zips?.[z]) p.zips[z] = { ...p.zips[z], ...saved.p.zips[z] };

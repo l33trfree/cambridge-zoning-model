@@ -66,13 +66,19 @@ export function effFor(g, stories, small, large = 0) {
   return small ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
 }
 
-/** Physical building for one height: gross sf, size test, efficiency, units at a given unit size. */
-function building(fp, stories, unitNsf, g, ok, forceSmall = false) {
+/**
+ * Physical building for one height: gross sf, size test, efficiency, units at a given unit size.
+ * com = {f1, fb}: that share of the ground floor and of the basement is commercial space (comGsf), not housing.
+ */
+function building(fp, stories, unitNsf, g, ok, forceSmall = false, com = null) {
   const large = !forceSmall && (fp * (stories + g.bsmt * g.bsmtInTest) >= g.smallGsf ||
     INT(fp * (stories + g.bsmt) * g.effSmall / unitNsf) >= g.smallUnits) ? 1 : 0;
   const eff = g.effByStories ? effFor(g, stories) : forceSmall ? (g.effLo ?? g.effSmall) : large ? g.effLarge : g.effSmall;
   const gsf = ok ? fp * (stories + g.bsmt) : 0;
-  return { fp: ok ? fp : 0, gsf, large, eff, units: INT(gsf * eff / unitNsf), nsfA: ok ? fp * eff * stories : 0, nsfB: ok ? fp * eff * g.bsmt : 0 };
+  const comGsf = ok && com ? fp * (com.f1 + com.fb * g.bsmt) : 0;
+  return { fp: ok ? fp : 0, gsf, large, eff, units: INT((gsf - comGsf) * eff / unitNsf),
+    nsfA: ok ? fp * eff * (stories - (com ? com.f1 : 0)) : 0, nsfB: ok ? fp * eff * g.bsmt * (1 - (com ? com.fb : 0)) : 0,
+    comGsf, comShare: gsf > 0 ? comGsf / gsf : 0 };
 }
 
 /** Itemized development (soft) cost per gross sf, excluding financing. */
@@ -138,7 +144,8 @@ export function costParams(g) {
   if (g.costMode !== "itemized") {
     const kB = g.hard + g.soft;
     const c = { kL: 1, kB, months: null };
-    return { itemized: false, hard: g.hard, soft: g.soft, kB, at: () => c };
+    const at = (u, gsf, share = 0) => (share ? { kL: 1, kB: kB - share * (g.hard - (g.comHard ?? g.hard)), months: null } : c);
+    return { itemized: false, hard: g.hard, soft: g.soft, kB, at };
   }
   const soft = devSoft(g);
   const rate = g.prime + g.debtSpread;
@@ -147,12 +154,14 @@ export function costParams(g) {
   const er = eqRate(g);
   const eqF = (mo) => (g.eqInCost ? Math.pow(1 + er, mo / 12) - 1 : 0);
   const cache = new Map();
-  const at = (units, gsf = 0) => {
+  // share: part of the gross sf that is commercial space, built at g.comHard per gsf instead of the residential hard cost
+  const at = (units, gsf = 0, share = 0) => {
     const { build: bm, sell } = scheduleFor(g, units, gsf), f = preScale(g, gsf), permit = permitFor(gsf), pre = g.siteMonths + permit;
-    const hc = hardCutAt(g, gsf), key = `${bm}|${sell}|${f}|${permit}|${hc}`;
+    const hc = hardCutAt(g, gsf), key = `${bm}|${sell}|${f}|${permit}|${hc}|${share}`;
     if (cache.has(key)) return cache.get(key);
     const total = pre + bm + sell, fromBuild = bm + sell;
-    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design, hard = g.hard - hc, dev = hard + softB;
+    const design = (g.sDesign || 0) * f, softB = soft - (g.sDesign || 0) + design;
+    const hard = share ? (g.hard - hc) * (1 - share) + (g.comHard ?? g.hard - hc) * share : g.hard - hc, dev = hard + softB;
     const land = { int: g.landLtv * rate * total / 12, fee: g.landLtv * g.debtFee, eq: (1 - g.landLtv) * eqF(total) };
     const loan = g.ltc * dev, equity = dev - loan;
     const preSpend = Math.min(design, equity);
@@ -185,16 +194,17 @@ export function heightCosts(g) {
   return { cp, cpHi: heightPrem(g, g.storiesHi) === heightPrem(g, g.storiesLo) ? cp : costParamsAt(g, g.storiesHi) };
 }
 
-export function costStack(land, gsf, units, cp) {
-  const hard = gsf * cp.hard;
-  if (!cp.itemized) { const soft = gsf * cp.soft; return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null }; }
-  const c = cp.at(units, gsf), soft = gsf * c.soft, hardT = gsf * c.hard;
+export function costStack(land, gsf, units, cp, share = 0) {
+  if (!cp.itemized) { const soft = gsf * cp.soft, hard = gsf * (cp.at(units, gsf, share).kB - cp.soft); return { land, hard, soft, interest: 0, fees: 0, equity: 0, total: land + hard + soft, months: null }; }
+  const c = cp.at(units, gsf, share), soft = gsf * c.soft, hardT = gsf * c.hard;
   const interest = land * c.land.int + gsf * c.build.int;
   const fees = land * c.land.fee + gsf * c.build.fee;
   const equity = land * c.land.eq + gsf * c.build.eq;
   return { land, hard: hardT, soft, interest, fees, equity, total: land + hardT + soft + interest + fees + equity, months: c.months };
 }
-const totalCost = (land, gsf, units, cp) => { const c = cp.at(units, gsf); return c.kL * land + c.kB * gsf; };
+const totalCost = (land, gsf, units, cp, share = 0) => { const c = cp.at(units, gsf, share); return c.kL * land + c.kB * gsf; };
+/** Stabilized value of a building's commercial space: comGsf leased triple net at g.comRent per sf a year, capped at g.comCap. */
+export function comValue(b, g) { return b.comGsf > 0 ? b.comGsf * g.comRent / g.comCap : 0; }
 
 /**
  * Viability test. "poc" (workbook): profit on cost >= hurdle. "min" (default with itemized financing):
@@ -246,14 +256,15 @@ export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const gpr = gprMkt - izLoss;
   const vac = gpr * g.vacancy;
   const egi = gpr - vac;
-  const { opex, tax, noi, value } = rentOps(g, egi, b.units);
+  const ro = rentOps(g, egi, b.units), comNoi = (b.comGsf || 0) * (g.comRent || 0); // commercial rent is triple net
+  const { opex, tax } = ro, noi = ro.noi + comNoi, value = ro.value + (comNoi ? comNoi / g.comCap : 0);
   const rev = value * (1 - g.rentSaleCost) * up;
-  let cost = totalCost(lot.land, b.gsf, b.units, cp);
-  if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
+  let cost = totalCost(lot.land, b.gsf, b.units, cp, b.comShare || 0);
+  if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf, b.comShare || 0); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
   const yoc = b.gsf > 0 ? noi / cost : -1;
   const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= reqPoc(cost, g, g.rentHurdle));
-  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, tax, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
+  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, tax, comNoi, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
 }
 
 /**
@@ -300,23 +311,27 @@ export function proForma(lot, s, g, opts = {}) {
   // ---- condo for sale (workbook logic)
   // Lower option has no inclusionary units, so (capLo) it is held under the inclusionary trigger.
   const cap = !!g.capLo;
+  // lot.com: ground-floor commercial space (g.comF1 of the first floor, g.comFb of the basement), leased triple net
+  const com = lot.com ? { f1: g.comF1 ?? 0.8, fb: g.comFb ?? 0.5 } : null;
   const fp4 = cap ? underTriggerFp(fp, g.storiesLo, g.unitNsf, g, s) : fp;
-  const b4 = building(fp4, g.storiesLo, g.unitNsf, g, true, cap);
+  const b4 = building(fp4, g.storiesLo, g.unitNsf, g, true, cap, com);
   const g4 = b4.gsf, e4 = b4.eff, units4 = b4.units;
-  const cost4 = totalCost(lot.land, g4, units4, cp);
-  const mkt4 = fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb) * upLo;
-  const rev4 = mkt4 * (1 - g.saleCost);
+  const cost4 = totalCost(lot.land, g4, units4, cp, b4.comShare);
+  const mkt4 = (com ? b4.nsfA * lot.pa + b4.nsfB * lot.pb : fp4 * e4 * (g.storiesLo * lot.pa + g.bsmt * lot.pb)) * upLo;
+  const com4 = comValue(b4, g) * upLo;
+  const rev4 = (mkt4 + com4) * (1 - g.saleCost);
   const poc4 = fp > 0 ? (rev4 - cost4) / cost4 : -1;
-  const b6 = building(fpH, g.storiesHi, g.unitNsf, g, ok6);
+  const b6 = building(fpH, g.storiesHi, g.unitNsf, g, ok6, false, com);
   const g6 = b6.gsf, e6 = b6.eff, units6 = b6.units;
   // the taller option carries its own height premium (5-6 stories: g.midHardPrem; above 6: g.hiHardPrem)
   const cpH = opts.cpHi || (heightPrem(g, g.storiesHi) === heightPrem(g, g.storiesLo) ? cp : costParamsAt(g, g.storiesHi));
-  const cost6 = totalCost(lot.land, g6, units6, cpH);
-  const mkt6 = ok6 ? fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb) * upHi : 0;
+  const cost6 = totalCost(lot.land, g6, units6, cpH, b6.comShare);
+  const mkt6 = ok6 ? (com ? b6.nsfA * lot.pa + b6.nsfB * lot.pb : fpH * e6 * (g.storiesHi * lot.pa + g.bsmt * lot.pb)) * upHi : 0;
+  const com6 = ok6 ? comValue(b6, g) * upHi : 0; // commercial value: no inclusionary discount
 
   // ---- rental (same envelope, rental unit size)
-  const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap);
-  const rb6 = building(fpH, g.storiesHi, g.rentUnitNsf, g, ok6);
+  const rb4 = building(cap ? underTriggerFp(fp, g.storiesLo, g.rentUnitNsf, g, s) : fp, g.storiesLo, g.rentUnitNsf, g, true, cap, com);
+  const rb6 = building(fpH, g.storiesHi, g.rentUnitNsf, g, ok6, false, com);
   const r4 = rentalOption(rb4, lot, g, 0, cp, lot.upLoR || upLo);
   if (!(fp > 0)) { r4.poc = -1; r4.yoc = -1; r4.pass = false; }
 
@@ -326,7 +341,7 @@ export function proForma(lot, s, g, opts = {}) {
   const condo = {}, rental = {}, best = {}, size = {};
   const bigN = g.rentalOver ?? 20; // "size" tenure: a building with more than this many units is a rental, otherwise condos
   for (const k of CASES) {
-    const rev6 = mkt6 * (1 - iz[k] * g.izDisc) * (1 - g.saleCost);
+    const rev6 = (mkt6 * (1 - iz[k] * g.izDisc) + com6) * (1 - g.saleCost);
     const poc6 = g6 > 0 ? (rev6 - cost6) / cost6 : -1;
     const tall = poc6 > poc4;
     const poc = Math.max(poc4, poc6);
@@ -335,7 +350,8 @@ export function proForma(lot, s, g, opts = {}) {
       stories: tall ? g.storiesHi : g.storiesLo,
       units: tall ? units6 : units4,
       gsf: tall ? g6 : g4,
-      nsf: (tall ? g6 : g4) * (tall ? e6 : e4),
+      nsf: (tall ? g6 - b6.comGsf : g4 - b4.comGsf) * (tall ? e6 : e4),
+      comGsf: tall ? b6.comGsf : b4.comGsf,
       poc,
       viable: (tall ? fpH > 0 : fp > 0) && poc >= reqPoc(tall ? cost6 : cost4, g) ? 1 : 0,
       izShare: tall ? iz[k] : 0,
@@ -355,7 +371,7 @@ export function proForma(lot, s, g, opts = {}) {
     rental[k] = {
       tenure: "rental", r6, poc6: r6.poc, tall: rtall,
       stories: rtall ? g.storiesHi : g.storiesLo,
-      units: rbb.units, gsf: rbb.gsf, nsf: rbb.gsf * rbb.eff,
+      units: rbb.units, gsf: rbb.gsf, nsf: (rbb.gsf - rbb.comGsf) * rbb.eff, comGsf: rbb.comGsf,
       poc: rr.poc, yoc: rr.yoc, noi: rr.noi, value: rr.value,
       viable: (rtall ? fpH > 0 : fp > 0) && rr.pass ? 1 : 0,
       izShare: rtall ? iz[k] : 0,
@@ -366,12 +382,12 @@ export function proForma(lot, s, g, opts = {}) {
 
     // size rule: each height is a rental if its condo version has more than bigN units, condos otherwise;
     // then the better of the two heights, as in "best"
-    const rev6k = c.rev6 ?? mkt6 * (1 - iz[k] * g.izDisc) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
-    const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: g4 * e4, poc: poc4,
+    const rev6k = c.rev6 ?? (mkt6 * (1 - iz[k] * g.izDisc) + com6) * (1 - g.saleCost), poc6k = g6 > 0 ? (rev6k - cost6) / cost6 : -1;
+    const cLo = { tenure: "condo", tall: false, stories: g.storiesLo, units: units4, gsf: g4, nsf: (g4 - b4.comGsf) * e4, comGsf: b4.comGsf, poc: poc4,
       viable: fp > 0 && poc4 >= reqPoc(cost4, g) ? 1 : 0, izShare: 0, profit: rev4 - cost4, cost: cost4, rev: rev4, add: 0 };
-    const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: g6 * e6, poc: poc6k,
+    const cHi = { tenure: "condo", tall: true, stories: g.storiesHi, units: units6, gsf: g6, nsf: (g6 - b6.comGsf) * e6, comGsf: b6.comGsf, poc: poc6k,
       viable: fpH > 0 && g6 > 0 && poc6k >= reqPoc(cost6, g) ? 1 : 0, izShare: iz[k], profit: rev6k - cost6, cost: cost6, rev: rev6k, add: 0 };
-    const rOpt = (rb, ro, tall) => ({ tenure: "rental", tall, stories: tall ? g.storiesHi : g.storiesLo, units: rb.units, gsf: rb.gsf, nsf: rb.gsf * rb.eff,
+    const rOpt = (rb, ro, tall) => ({ tenure: "rental", tall, stories: tall ? g.storiesHi : g.storiesLo, units: rb.units, gsf: rb.gsf, nsf: (rb.gsf - rb.comGsf) * rb.eff, comGsf: rb.comGsf,
       poc: ro.poc, yoc: ro.yoc, noi: ro.noi, value: ro.value, viable: (tall ? fpH > 0 : fp > 0) && rb.gsf > 0 && ro.pass ? 1 : 0,
       izShare: tall ? iz[k] : 0, profit: ro.profit, cost: ro.cost, rev: ro.rev });
     const lo = units4 > bigN ? rOpt(rb4, r4, false) : cLo;
@@ -383,8 +399,8 @@ export function proForma(lot, s, g, opts = {}) {
   const t = g.tenure === "rental" ? rental : g.tenure === "best" ? best : g.tenure === "size" ? size : condo;
   return {
     fp, ok6, cp, cpHi: cpH,
-    lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, rev: rev4, poc: poc4 },
-    hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6 },
+    lo: { fp: fp4, capped: cap && fp4 < fp - 1e-6, gsf: g4, large: b4.large, eff: e4, units: units4, cost: cost4, mkt: mkt4, com: com4, comGsf: b4.comGsf, rev: rev4, poc: poc4 },
+    hi: { gsf: g6, large: b6.large, eff: e6, units: units6, cost: cost6, mkt: mkt6, com: com6, comGsf: b6.comGsf },
     rlo: { ...rb4, ...r4 }, rhi: { ...rb6 }, add,
     cases: t, condo, rental, best, size,
   };

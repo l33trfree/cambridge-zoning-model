@@ -45,9 +45,10 @@ function load() {
       if (s.city.limits) { delete s.city.limits.hsqSPMonths; delete s.city.limits.csqSPMonths; }
     }
     if (s && s.v < 9 && s.city) delete s.city.abatement; // v9: abatement valued from its length (default 20 years)
+    if (s && s.v < 14 && s.scen?.s1) delete s.scen.s1.name; // v14: Scenario 1's 10% inclusionary in corridors only
     if (s && s.v < 13) { if (s.city) { delete s.city.midHardPrem; delete s.city.hiHardPrem; } if (s.g) { delete s.g.hard; delete s.g.hardCut; } } // v13: $355 up to 4 stories, $385 at 5-6, $450 at 7+
     if (s && s.v < 6 && s.scen) for (const k of ["s1", "s2"]) if (s.scen[k]) delete s.scen[k].abateWho; // v6: abatement only for inclusionary projects
-    if (s && s.v >= 1 && s.v <= 13) {
+    if (s && s.v >= 1 && s.v <= 14) {
       for (const k of ["scen", "city", "rules", "include", "zips", "g"]) if (s[k]) st[k] = deepMerge(st[k], s[k]);
       if (s.mapK) st.mapK = s.mapK;
       if (Array.isArray(s.bigOff)) st.bigOff = s.bigOff;
@@ -60,7 +61,7 @@ function deepMerge(a, b) {
   for (const k of Object.keys(b)) o[k] = a && typeof a[k] === "object" && !Array.isArray(a[k]) ? deepMerge(a[k], b[k]) : b[k];
   return o;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 13, ...st })); } catch (e) {} }
+function save() { try { localStorage.setItem(LS, JSON.stringify({ v: 14, ...st })); } catch (e) {} }
 
 function params() {
   const p = clone(D);
@@ -112,6 +113,7 @@ function sel(path, label, opts) {
   return `<div class="ctrl" data-path="${path}" data-unit="choice"><div class="lab"><span>${esc(label)}</span></div>
     <div class="row sel"><select id="s-${path.replace(/\W/g, "-")}" aria-label="${esc(label)}">${opts.map(([o, l]) => `<option value="${o}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>`;
 }
+const IZ_WHERE = [["all", "Everywhere"], ["corridors", "Corridors only (baseline share elsewhere)"]];
 const ABATE_WHERE = [["none", "No abatement"], ["corridors", "Corridors only"], ["all", "Everywhere"]];
 const ABATE_WHO = [["all", "All projects"], ["noniz", "Only projects without inclusionary units"], ["iz", "Only inclusionary projects"]];
 /** Scenario title built from its settings, so the summary always says what the package contains. */
@@ -120,7 +122,7 @@ function scenTitle(k) {
   if (k === "base") return "Baseline: zoning today";
   const a = st.city.abatement, terms = a.phase ? `${a.full}+${a.phase}` : `${a.full} yrs`;
   const parts = [];
-  if (s.iz !== DEF.scen.base.iz || k === "s1") parts.push(`${fmt.pct(s.iz)} IZ`);
+  if (s.iz !== DEF.scen.base.iz || k === "s1") parts.push(s.izWhere === "corridors" ? `${fmt.pct(s.iz)} IZ in corridors (${fmt.pct(st.scen.base.iz)} elsewhere)` : `${fmt.pct(s.iz)} IZ`);
   const forWho = s.abateWho === "iz" ? " for IZ projects" : s.abateWho === "noniz" ? " for projects without IZ" : "";
   if (s.abate === "corridors") parts.push(`corridor abatements${forWho} (${terms})`);
   else if (s.abate === "all") parts.push(`abatements everywhere${forWho} (${terms})`);
@@ -137,6 +139,7 @@ function scenGroup(k, open) {
   const s = `scen.${k}`;
   return `<details class="grp" ${open ? "open" : ""}><summary>${esc(st.scen[k].short)}<span class="chg"></span></summary>
     ${num(`${s}.iz`, "Inclusionary share on the taller option", "pct", [0, 0.3, 0.01])}
+    ${k === "base" ? "" : sel(`${s}.izWhere`, "Where that share applies", IZ_WHERE)}
     ${chk(`${s}.cdd`, "CDD setback amendments adopted", "Front + rear sum-to 25 ft, sides sum-to 15 ft, 80% coverage; basement counts toward the trigger (the C-1 model's proposal).")}
     ${chk(`${s}.izExempt`, "Inclusionary projects exempt from the CDD amendments", "The taller inclusionary option keeps today's setbacks.")}
     ${sel(`${s}.abate`, "Tax abatement applies", ABATE_WHERE)}
@@ -183,6 +186,16 @@ function buildControls() {
       <p class="muted small">Districts:</p>${famChk("city.corridors", ["mas", "cam", "bus", "off", "ind", "resHi", "sd"])}
       <p class="muted small">Areas (every parcel in the overlay, whatever its district):</p>
       <div class="classes">${Object.entries(CE.CORRIDOR_AREAS).map(([k, a]) => `<label><input type="checkbox" data-fam="${k}" data-list="city.corridorAreas" ${get("city.corridorAreas").includes(k) ? "checked" : ""}> ${esc(a.label)}</label>`).join("")}</div></details>
+    <details class="grp"><summary>Ground-floor commercial: Mass Ave, Harvard Sq to Porter Sq<span class="chg"></span></summary>
+      ${chk("city.massCom.on", "Commercial tenants on the ground floor", "Parcels with a Massachusetts Ave street number in the range below: part of the first floor and basement is leased to shops or offices instead of housing.")}
+      ${num("city.massCom.lo", "Mass Ave street numbers from", "n", [1000, 2000, 10], "1400 ≈ Harvard Square.")}
+      ${num("city.massCom.hi", "Mass Ave street numbers to", "n", [1000, 2500, 10], "1880 ≈ Porter Square.")}
+      ${num("city.massCom.f1", "Share of the first floor that is commercial", "pct", [0, 1, 0.05])}
+      ${num("city.massCom.fb", "Share of the basement that is commercial", "pct", [0, 1, 0.05])}
+      ${num("city.massCom.hard", "Commercial hard cost ($/gsf)", "usd", [100, 500, 5], "Instead of the residential hard cost on that space.")}
+      ${num("city.massCom.rent", "Commercial rent, triple net ($/sf/yr)", "usd", [20, 150, 1], "Tenants pay taxes, insurance and operating costs.")}
+      ${num("city.massCom.cap", "Commercial cap rate", "pct", [0.04, 0.1, 0.0025], "GUESS: value = rent ÷ cap rate, added to the condo sale or the rental building's value.")}
+    </details>
     <details class="grp"><summary>Where the CDD amendments apply<span class="chg"></span></summary>${famChk("city.cddFams", ["res1", "resHi"])}</details>
     <details class="grp"><summary>Prices and costs<span class="chg"></span></summary>
       ${["02138", "02139", "02140", "02141", "02142"].map((z) => num(`zips.${z}.above`, `Sale price above grade, ${z} ($/nsf)`, "usd", [700, 1600, 10])).join("")}
@@ -329,7 +342,7 @@ function renderScenarios() {
   const desc = (k) => {
     const s = st.scen[k], w = ABATE_WHERE.find((x) => x[0] === s.abate)[1], who = ABATE_WHO.find((x) => x[0] === s.abateWho)[1];
     return [
-      `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
+      s.izWhere === "corridors" ? `Inclusionary ${fmt.pct(s.iz)} on the taller option in corridors, ${fmt.pct(st.scen.base.iz)} everywhere else (including C-1)` : `Inclusionary ${fmt.pct(s.iz)} on the taller option`,
       s.cdd ? `CDD setback amendments in ${st.city.cddFams.map((f) => CE.FAMILIES[f]).join(", ")}${s.izExempt ? ", with inclusionary projects exempt" : ""}` : "Today's setbacks",
       s.abate === "none" ? "No tax abatement" : `Tax abatement: ${w.toLowerCase()} (${who.toLowerCase()}), ${st.city.abatement.full} years full${st.city.abatement.phase ? ` + ${st.city.abatement.phase} phasing out` : ""}, worth ${fmt.pct(CE.abatementValue(st.city.abatement), 1)} of value (about ${fmt.pct(abIZ().condo, 1)} inclusionary on condos)`,
       s.noMinLot ? "No minimum lot size for the taller option" : "5,000 sf minimum lot for 6 stories in C-1",

@@ -78,7 +78,7 @@
   "capLo": 1,
   "profitTest": "min",
   "minProfit": 600000,
-  "minProfitPct": 0.05,
+  "minProfitPct": 0.03,
   "eqInCost": 1,
   "rentEqSoftOnly": 1,
   "siteMonths": 6,
@@ -537,7 +537,7 @@
   "minProfitPct": {
    "label": "Minimum developer profit (% of total cost)",
    "unit": "pct",
-   "note": "The greater of this and the $ minimum applies."
+   "note": "From Raffi (12/20/2026): 3% of total cost (was 5%). The greater of this and the $ minimum applies."
   },
   "rentEqSoftOnly": {
    "label": "Rentals: equity return on soft costs only",

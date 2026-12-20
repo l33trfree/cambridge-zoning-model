@@ -153,7 +153,7 @@ export function prepareCity(raw) {
 export const SCEN_KEYS = ["base", "s1", "s2"];
 export const DEFAULT_SCENARIOS = {
   base: { name: "Baseline: zoning today", short: "Baseline", cdd: false, iz: 0.2, abate: "none", abateWho: "all", izExempt: false, noMinLot: false, side33: false, central: true, csq: "none" },
-  s1: { name: "Scenario 1: 10% IZ + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, abate: "corridors", abateWho: "iz", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
+  s1: { name: "Scenario 1: 10% IZ in corridors + corridor abatements, CDD amendments, Central Sq 18/8", short: "Scenario 1", cdd: true, iz: 0.1, izWhere: "corridors", abate: "corridors", abateWho: "iz", izExempt: true, noMinLot: false, side33: false, central: true, csq: "cdd2024" },
   s2: { name: "Scenario 2: abatements everywhere (3+3), no minimum lot size, Central Sq 18/8", short: "Scenario 2", cdd: false, iz: 0.2, abate: "all", abateWho: "iz", izExempt: false, noMinLot: true, side33: false, central: true, csq: "cdd2024" },
 };
 // Corridors defined by overlay districts rather than district families: a parcel in any of an area's overlays counts
@@ -163,11 +163,28 @@ export const CORRIDOR_AREAS = {
   alewife: { label: "Alewife (overlay districts AOD-5, AOD-6, AOD-Q)", overlays: ["AOD-5", "AOD-6", "AOD-Q"] },
   memorial: { label: "Memorial Drive (Memorial Drive overlay)", overlays: ["Memorial Drive"] },
 };
+// Ground-floor commercial on Mass Ave between Harvard Square and Porter Square: on parcels with a Massachusetts Ave
+// street number from lo to hi, f1 of the first floor and fb of the basement are leased to commercial tenants triple net
+// at rent $/sf a year, valued at cap, built at hard $/gsf (instead of the residential hard cost).
+export const MASS_COM = { on: true, lo: 1400, hi: 1880, f1: 0.8, fb: 0.5, hard: 250, rent: 65, cap: 0.065 };
+/** Massachusetts Ave street number of an address ("1637-1653 Massachusetts Ave" -> 1637), or null. */
+export function massAveNo(addr) {
+  const m = /^(\d+)[A-Z]?(?:-\d+[A-Z]?)?\s+Mass(?:achusetts)?\.?\s+Ave/i.exec(addr || "");
+  return m ? +m[1] : null;
+}
+export function comMaskOf(C, mc) {
+  const m = new Uint8Array(C.n);
+  if (!mc || !mc.on) return m;
+  for (let i = 0; i < C.n; i++) { const no = massAveNo(C.addr[i]); if (no != null && no >= mc.lo && no <= mc.hi) m[i] = 1; }
+  return m;
+}
+
 export const DEFAULT_CITY = {
   abatement: { full: 10, phase: 0, rate: 5.12, disc: 0.07, growth: 0.02, capture: 1 },
   midHardPrem: 30, // $/gsf added to hard cost for a 5- or 6-story building ($355 + $30 = $385)
   hiHardPrem: 95, // $/gsf added to hard cost for a building over 6 stories ($450, non-union; union about $550)
   corridors: ["mas", "cam", "bus"],
+  massCom: MASS_COM,
   corridorAreas: ["freshPond", "alewife"], // Memorial Drive is optional
   puds: DEFAULT_PUDS,
   limits: DEFAULT_LIMITS,
@@ -214,16 +231,20 @@ function parcelSetup(C, i, ctx, sc) {
     if (best && Math.min(best.hi, cap) > hi) pud = { hi: Math.min(best.hi, cap), months: months + best.months, pb: 1 };
   }
   if (upzoned && (!pud || upzoned > pud.hi)) pud = { hi: upzoned, months, upz: 1, pb };
-  return { zn, r, env, sHi, abate, lotThresh, iz: S.iz, who: S.abateWho, lo, hi, months, pb, capped, pud, upzoned: upzoned ? 1 : 0 };
+  // izWhere "corridors": the scenario's inclusionary share applies on corridor parcels only; elsewhere the baseline's
+  const iz = S.izWhere === "corridors" && !corridor ? ctx.scen.base.iz : S.iz;
+  return { zn, r, env, sHi, abate, lotThresh, iz, who: S.abateWho, lo, hi, months, pb, capped, pud, upzoned: upzoned ? 1 : 0 };
 }
 
 const gCache = new Map();
 function districtG(ctx, lo, hi, lotThresh, iz, months = 0, pb = 0) {
-  const key = `${ctx.gKey}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}|${pb}`;
+  const mc = ctx.city.massCom || MASS_COM;
+  const key = `${ctx.gKey}|${mc.f1}|${mc.fb}|${mc.hard}|${mc.rent}|${mc.cap}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}|${pb}`;
   let o = gCache.get(key);
   if (!o) {
     const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
-    g.pbForce = pb; g.pbExtra = months; // planning-board path: a year after design (pbMonths) plus any extra months
+    g.pbForce = pb; g.pbExtra = months;
+    Object.assign(g, { comF1: mc.f1, comFb: mc.fb, comHard: mc.hard, comRent: mc.rent, comCap: mc.cap }); // planning-board path: a year after design (pbMonths) plus any extra months
     // each option pays the hard-cost premium for its own height
     const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 30) : 0);
     g.hard = ctx.p.globals.hard + prem(lo);
@@ -248,7 +269,7 @@ export function makeCtx(C, p, city, rules, scen, include) {
     if (areaOv.size && C.ov[i].some((j) => areaOv.has(j))) areaMask[i] = 1;
   }
   gCache.clear();
-  return { p, city, rules, scen, inc, centralMask, hsqMask, areaMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
+  return { p, city, rules, scen, inc, comMask: comMaskOf(C, city.massCom), centralMask, hsqMask, areaMask, gKey: JSON.stringify(p.globals), up: 1 + abatementValue(city.abatement), ups: abatementUps(city.abatement) };
 }
 
 /**
@@ -268,6 +289,7 @@ export function evalParcel(C, ctx, sc, i, opts = {}) {
     pa: z.above * (opts.priceMul ?? 1), pb: z.below * (opts.priceMul ?? 1), rent: z.rent * (opts.rentMul ?? 1),
     upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
     upLoR: up && su.who !== "iz" ? up.loR : 1, upHiR: up && su.who !== "noniz" ? up.hiR : 1,
+    com: ctx.comMask[i] === 1,
   };
   const pf0 = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi });
   const tries = [{ h: su.hi, g, cp, cpHi, pf: pf0 }];
