@@ -7,6 +7,8 @@
 .scard .s .dn{color:#ffb3a6;font-weight:600}.scard .s .up{color:#b9f0c4;font-weight:600}
 .fbar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
 .fbar .fl{font-size:14px}
+.fbar.sum{border-top:1px dashed var(--line);margin-top:6px}.fbar.sum .fl{font-style:italic}
+tr.sum td{border-top:1px dashed var(--line);font-style:italic}
 .fbs{display:grid;gap:3px}
 .fb{display:flex;align-items:center;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
 .fb i{display:block;height:10px;border-radius:3px;min-width:2px}

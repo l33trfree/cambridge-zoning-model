@@ -472,11 +472,16 @@ function renderScenarios() {
 
   const fam = groupTotals(famOf);
   const famRows = Object.keys(CE.FAMILIES).filter((k) => fam.has(k) && k !== "os").map((k) => [k, fam.get(k)]);
-  const max = Math.max(1, ...famRows.flatMap(([, r]) => SK.map((k) => r[k].u)));
+  // the Central Square overlay, as a summary: its parcels are also counted in the district groups above
+  const cen = C.overlays.indexOf(CE.CENTRAL);
+  const csq = cen >= 0 ? groupTotals((i) => (C.ov[i].includes(cen) ? "csq" : null)).get("csq") : null;
+  const sumRows = csq ? [["Central Square overlay", csq, "across districts, also counted above"]] : [];
+  const max = Math.max(1, ...famRows.flatMap(([, r]) => SK.map((k) => r[k].u)), ...sumRows.flatMap(([, r]) => SK.map((k) => r[k].u)));
+  const bar = (label, r, sub = "", cls = "") => `<div class="fbar${cls}"><div class="fl">${esc(label)}${sub ? `<br><small class="muted">${esc(sub)}</small>` : ""}</div><div class="fbs">${SK.map((s) => `<div class="fb"><i style="width:${(100 * r[s].u) / max}%;background:${SCOL[s]}"></i><b>${fmt.int(r[s].u)}</b></div>`).join("")}</div></div>`;
   $("#famBars").innerHTML = `<div class="legend">${SK.map((k) => `<span><i style="background:${SCOL[k]}"></i>${esc(st.scen[k].short)}</span>`).join("")}</div>` +
-    famRows.map(([k, r]) => `<div class="fbar"><div class="fl">${esc(CE.FAMILIES[k])}</div><div class="fbs">${SK.map((s) => `<div class="fb"><i style="width:${(100 * r[s].u) / max}%;background:${SCOL[s]}"></i><b>${fmt.int(r[s].u)}</b></div>`).join("")}</div></div>`).join("");
+    famRows.map(([k, r]) => bar(CE.FAMILIES[k], r)).join("") + sumRows.map(([l, r, sub]) => bar(l, r, sub, " sum")).join("");
   $("#famTable").innerHTML = `<thead><tr><th>District group</th><th>Eligible parcels</th><th>Baseline units</th><th>Scenario 1 Δ units</th><th>gained / lost</th><th>Scenario 2 Δ units</th><th>gained / lost</th></tr></thead><tbody>
-    ${famRows.map(([k, r]) => `<tr><td>${esc(CE.FAMILIES[k])}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${sgn(r.s1.u - r.base.u)}</td><td>${fmt.int(r.gain1)} / ${fmt.int(r.lost1)}</td><td>${sgn(r.s2.u - r.base.u)}</td><td>${fmt.int(r.gain2)} / ${fmt.int(r.lost2)}</td></tr>`).join("")}</tbody>`;
+    ${[...famRows.map(([k, r]) => [CE.FAMILIES[k], r, "", ""]), ...sumRows.map(([l, r, sub]) => [l, r, sub, ' class="sum"'])].map(([l, r, sub, cls]) => `<tr${cls}><td>${esc(l)}${sub ? ` <small class="muted">(${esc(sub)})</small>` : ""}</td><td>${fmt.int(r.elig)}</td><td>${fmt.int(r.base.u)}</td><td>${sgn(r.s1.u - r.base.u)}</td><td>${fmt.int(r.gain1)} / ${fmt.int(r.lost1)}</td><td>${sgn(r.s2.u - r.base.u)}</td><td>${fmt.int(r.gain2)} / ${fmt.int(r.lost2)}</td></tr>`).join("")}</tbody>`;
 
   const desc = (k) => {
     const s = st.scen[k], w = ABATE_WHERE.find((x) => x[0] === s.abate)[1], who = ABATE_WHO.find((x) => x[0] === s.abateWho)[1];
