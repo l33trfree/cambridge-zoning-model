@@ -282,18 +282,19 @@ function renderInsights() {
   $("#insAbNote").textContent = `The share of units that could be inclusionary before the project is worse off than with no abatement and no inclusionary units. Full abatement for each length, no phase-out, at ${a.rate.toFixed(2)} per $1,000 of value, a ${fmt.pct(a.disc, 0)} discount rate and ${fmt.pct(a.growth || 0, 0)} yearly tax growth. Condos lose ${fmt.pct(g.izDisc, 0)} of sale price on each inclusionary unit; rentals use 02139 rents. These are whole-bill figures: with the abatement limited to value above today's assessment, a typical redevelopment keeps about 95% of them.`;
 }
 const LOAN_FUND_RATE = 0.05;
+const PERMIT_CUT = 4, PB_CUT = 6; // faster permitting: 6 → 2 months without the Planning Board, 12 → 6 with it
 function renderMechanisms(g, rentPsf, a) {
   if (!run) { $("#insMech").innerHTML = ""; return; }
   const er = E.eqRate(g), blend = 0.5 * er + 0.5 * LOAN_FUND_RATE;
   const mods = {
-    permit6: (x) => ({ ...x, permitMonths: Math.max(0, x.permitMonths - 6), pbMonths: Math.max(0, (x.pbMonths ?? 12) - 6) }),
+    permitFast: (x) => ({ ...x, permitMonths: Math.max(0, x.permitMonths - PERMIT_CUT), pbMonths: Math.max(0, (x.pbMonths ?? 12) - PB_CUT) }),
     fee75: (x) => ({ ...x, permitCut: 0.75 }),
     loan: (x) => (x.eqSpread != null ? { ...x, eqSpread: blend - (x.sofr || 0) } : { ...x, equityRate: blend }),
   };
   const mv = CE.mechanismValues(C, run.ctx, run.ev.base, mods);
   const iz = (v) => CE.izEquivalent(v, g, rentPsf);
   const rows = [
-    ["Permitting 6 months faster", `Permitting ${g.permitMonths} → ${Math.max(0, g.permitMonths - 6)} months (Planning Board ${g.pbMonths ?? 12} → ${Math.max(0, (g.pbMonths ?? 12) - 6)}): less land carry, interest and equity return`, mv.permit6],
+    ["Faster permitting", `Permitting ${g.permitMonths} → ${Math.max(0, g.permitMonths - PERMIT_CUT)} months without the Planning Board, ${g.pbMonths ?? 12} → ${Math.max(0, (g.pbMonths ?? 12) - PB_CUT)} months with it: less land carry, interest and equity return`, mv.permitFast],
     ["Loan fund for half of equity", `Half of the equity at ${fmt.pct(LOAN_FUND_RATE, 0)} instead of ${fmt.pct(er, 1)} (SOFR + ${fmt.pct(g.eqSpread ?? 0, 0)}), a blended ${fmt.pct(blend, 1)}`, mv.loan],
     ["Building permit fee cut 75%", `Fee of ${fmt.pct(g.permitFee || 0, 0)} of construction cost cut to ${fmt.pct((g.permitFee || 0) * 0.25, 1)}`, mv.fee75],
     ...INS_YEARS.map((y) => { const v = CE.abatementValue({ ...a, full: y, phase: 0 }); return [`Tax abatement, ${y} years`, `Full abatement for ${y} years, worth ${fmt.pct(v, 1)} of value`, { condo: v, rental: v, abate: 1 }]; }),
@@ -302,7 +303,7 @@ function renderMechanisms(g, rentPsf, a) {
     const c = iz(v.condo).condo, r = iz(v.rental).rental;
     return `<tr><td>${n}</td><td class="small">${w}</td><td>${v.abate ? fmt.pct(v.condo, 1) : `${fmt.pct(v.condo, 1)} / ${fmt.pct(v.rental, 1)}`}</td><td>${fmt.pct(c, 1)}</td><td>${fmt.pct(r, 1)}</td></tr>`;
   }).join("")}</tbody>`;
-  $("#insMechNote").textContent = `The share of units that could be inclusionary and leave the project where it was without the mechanism. Cost-side mechanisms are measured on the ${fmt.int(mv.permit6.n)} buildings that pencil in the baseline (median), with value taken as cost plus the ${fmt.pct(g.minProfitPct || 0, 0)} minimum profit, i.e. a project right at the viability line. Rentals carry an equity return on soft costs only, so the loan fund does less for them. Abatements are whole-bill figures, as in the chart above.`;
+  $("#insMechNote").textContent = `The share of units that could be inclusionary and leave the project where it was without the mechanism. Cost-side mechanisms are measured on the ${fmt.int(mv.permitFast.n)} buildings that pencil in the baseline (median), with value taken as cost plus the ${fmt.pct(g.minProfitPct || 0, 0)} minimum profit, i.e. a project right at the viability line. Rentals carry an equity return on soft costs only, so the loan fund does less for them. Abatements are whole-bill figures, as in the chart above.`;
 }
 function abIZ() { const g = { ...D.globals, ...st.g }, z = st.zips["02139"] || Object.values(st.zips)[0]; return CE.izEquivalent(CE.abatementValue(st.city.abatement), g, (z.rent * 12) / g.rentUnitNsf); }
 function syncDerived() {
