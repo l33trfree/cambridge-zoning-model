@@ -22,6 +22,7 @@ const FAM_ALIASES = [
   [/special district/, "sd"], [/higher.density|denser residence/, "resHi"], [/residence c-1 family|former a-1/, "res1"],
 ];
 const AREA_ALIASES = [[/fresh pond|alewife brook (pkwy|parkway)|parkway overlay/, "freshPond"], [/alewife/, "alewife"], [/memorial (dr|drive)\b/, "memorial"]];
+const OV_ALIASES = [[/central (sq(uare)?|square overlay)\b/, CE.CENTRAL], [/harvard (sq(uare)?|square overlay)\b/, CE.HARVARD]];
 const AREA_LABEL = { freshPond: "the Fresh Pond / Alewife Brook Parkway area", alewife: "the Alewife area", memorial: "the Memorial Drive area" };
 const SUFFIX = { street: "st", avenue: "ave", road: "rd", place: "pl", terrace: "ter", court: "ct", square: "sq", drive: "dr", lane: "ln", parkway: "pkwy", circle: "cir", boulevard: "blvd" };
 const SCEN_NAME = (st, k) => st.scen[k].short;
@@ -40,7 +41,9 @@ function findPlaces(text, raw, C) {
   const blank = (m) => { const f = (s) => s.slice(0, m.index) + " ".repeat(m[0].length) + s.slice(m.index + m[0].length); t = f(t); r = f(r); };
   const take = (re, mk, src = () => t) => { let m; while ((m = src().match(re))) { out.push({ ...mk(m), at: m.index }); blank(m); } };
   // address first: "12 Foo St", "85-95 Prescott Street"
-  const am = t.match(/\b(\d+[a-z]?)(?:-(\d+[a-z]?))?\s+([a-z][a-z.' -]*?)\s+(street|st|avenue|ave|road|rd|place|pl|terrace|ter|court|ct|park|square|sq|drive|dr|lane|ln|parkway|pkwy|way|row|circle|cir|boulevard|blvd)\b\.?/);
+  let am = t.match(/\b(\d+[a-z]?)(?:-(\d+[a-z]?))?\s+([a-z][a-z.' -]*?)\s+(street|st|avenue|ave|road|rd|place|pl|terrace|ter|court|ct|park|square|sq|drive|dr|lane|ln|parkway|pkwy|way|row|circle|cir|boulevard|blvd)\b\.?/);
+  // "18 story buildings in central square" is a height, not an address
+  if (am && /\b(stor(e?y|ies)|floors?|units?|buildings?|ft|feet|percent|parcels?|lots?|sites?|towers?|in|of|on)\b/.test(am[3])) am = null;
   if (am) {
     const i = findAddress(C, am);
     out.push(i >= 0 ? { kind: "addr", i, label: C.addr[i] || C.id[i], at: am.index } : { kind: "noaddr", label: am[0].trim(), at: am.index });
@@ -57,6 +60,7 @@ function findPlaces(text, raw, C) {
     const loose = /[-0-9]/.test(z);
     take(new RegExp(`(?<![A-Za-z0-9-])${reEsc(loose ? z.toLowerCase() : z)}(?![A-Za-z0-9-])`), () => ({ kind: "zone", j, label: z }), loose ? () => t : () => r);
   }
+  for (const [re, name] of OV_ALIASES) if (C.overlays.includes(name)) take(re, () => ({ kind: "ov", name, label: name }));
   for (const [re, a] of AREA_ALIASES) take(new RegExp(re.source), () => ({ kind: "area", a, label: AREA_LABEL[a] }));
   for (const [re, f] of FAM_ALIASES) take(new RegExp(re.source), () => ({ kind: "fam", f, label: CE.FAMILIES[f].replace(/ \(.*\)/, "") + " districts" }));
   take(/\b02(?:138|139|140|141|142)\b/, (m) => ({ kind: "zip", z: m[0], label: "zip " + m[0] }));
@@ -120,6 +124,7 @@ function maskOf(p, C, st) {
     const js = new Set(CE.CORRIDOR_AREAS[p.a].overlays.map((n) => C.overlays.indexOf(n)));
     return { label: p.label, short: p.label.replace(/^the | area$/g, ""), test: (i) => C.ov[i].some((j) => js.has(j)) };
   }
+  if (p.kind === "ov") { const j = C.overlays.indexOf(p.name); return { label: `the ${p.name} overlay`, short: p.name, test: (i) => C.ov[i].includes(j) }; }
   if (p.kind === "addr") return { label: p.label, test: (i) => i === p.i, one: p.i };
   return null;
 }
@@ -410,7 +415,7 @@ export const PRESETS = [
 
 function help(env) {
   return { title: "Try asking about a place", html: `<p>The Query tab answers from the model's own numbers, with the inputs in the sidebar. Name a place and, if you like, a scenario and condos or rentals:</p>
-    <ul><li><b>Places:</b> a neighborhood (${env.C.nhoods.map(esc).join(", ")}), a zoning district (C-1, BA-2, MAS-12…), a corridor or area (Mass Ave, Cambridge St, Fresh Pond, Alewife, Memorial Drive), a zip code, an address, or the whole city.</li>
+    <ul><li><b>Places:</b> a neighborhood (${env.C.nhoods.map(esc).join(", ")}), a zoning district (C-1, BA-2, MAS-12…), a corridor or area (Mass Ave, Cambridge St, Fresh Pond, Alewife, Memorial Drive, Central Square, Harvard Square), a zip code, an address, or the whole city.</li>
     <li><b>Questions:</b> why parcels are or aren't viable; how many units a place yields; compare two places; which neighborhoods, districts or zips have the most units, rental units or affordable units, or gain the most under a scenario.</li>
     <li><b>Scenarios:</b> “baseline” or “today”, “Scenario 1”, “Scenario 2”. Without one, answers use the scenario picked in the header.</li></ul>`, follow: PRESETS.slice(0, 3) };
 }

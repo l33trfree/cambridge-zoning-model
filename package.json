@@ -1,1 +1,1 @@
-{"type":"module","private":true,"name":"cambridge-zoning-model","scripts":{"test":"node tests/verify.mjs","extract":"python3 scripts/extract.py"}}
+{"type":"module","private":true,"name":"cambridge-zoning-model","scripts":{"test":"node tests/verify.mjs","extract":"python3 scripts/extract.py"},"dependencies":{"@anthropic-ai/sdk":"^1.23.0"}}

@@ -76,6 +76,15 @@ The Feedback tab posts to `api/feedback.js`, a Vercel serverless function. It ne
 
 Submissions are listed only to someone who enters the owner password on the Feedback tab. The password is never stored in this repository (only a salted scrypt hash). To change it, set a `FEEDBACK_PASSWORD` environment variable in Vercel; it takes precedence over the built-in hash.
 
+## Claude answers on the Query tab (Vercel)
+
+The citywide Query tab can answer with Claude. `api/ask.js` holds the key and calls Claude (Opus 5.5) with a fixed system prompt and four tools; the tools (`site/js/city-claude.js`) run in the visitor's browser against the model with the sidebar inputs, so every number in an answer comes from the model. The tools are: the current inputs, a parcel search (by neighborhood, district, overlay, zip, allowed or built height, viability), one parcel at every height, and the built-in question answerer. Each answer lists the model runs Claude made.
+
+1. In the Vercel project settings, add an `ANTHROPIC_API_KEY` environment variable (a key from the Claude Console).
+2. Redeploy. Vercel installs `@anthropic-ai/sdk` from `package.json` (`installCommand` is `npm ci --omit=dev`).
+
+Without the key, the "Answer with Claude" box is greyed out and the built-in parser answers, as before. With the Upstash store above connected, each visitor is limited to `ASK_LIMIT` Claude requests an hour (default 120; one question takes a few). `node tests/claude.mjs` tests the endpoint and the tools with a stand-in for Claude.
+
 ## Citywide view
 
 The toggle at the top of the page switches between the C-1 model and a citywide view (`site/city.html`, shown in place; `#citywide` opens it directly). It covers all 12,838 FY2027 city parcels with their zoning district, overlays and PUDs, and compares a baseline with two policy packages (10% inclusionary + corridor abatements; abatements everywhere with no minimum lot size), each shown as if it passes in full. It includes PUD special-permit paths, the Harvard Square height limit and Central Square upzoning options (CDD's 2024 18/8 recommendation by default). Several district and PUD rules are estimates, marked GUESS on the page.

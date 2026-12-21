@@ -2,6 +2,7 @@ import * as CE from "./city-engine.js";
 import * as E from "./engine.js";
 import { fmt, esc, lineChart } from "./charts.js";
 import { ask, PRESETS } from "./city-ask.js";
+import { askClaude, claudeAvailable, markdown } from "./city-claude.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -537,6 +538,12 @@ function renderQuery() {
   if (qStamp && stamp !== qStamp) $$("#qOut .answer:not(.stale)").forEach((a) => { a.classList.add("stale"); a.insertAdjacentHTML("afterbegin", `<p class="stalenote">Inputs have changed since this answer. <button type="button" data-reask="${esc(a.dataset.q)}">Ask again</button></p>`); });
   qStamp = stamp;
 }
+function localAnswer(q) {
+  let a;
+  try { a = ask(q, { C, run, st }); } catch (e) { console.error(e); a = { title: "Something went wrong", html: `<p>${esc(e.message)}</p>`, follow: [], understood: "" }; }
+  return a;
+}
+const followHtml = (f) => (f.length ? `<div class="acts">${f.map((x) => `<button type="button" data-ask="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "");
 function runQuery(q) {
   q = q.trim();
   if (!q) return;
@@ -544,14 +551,27 @@ function runQuery(q) {
   card.className = "answer"; card.dataset.q = q;
   card.innerHTML = `<p class="q">${esc(q)}</p><p class="muted small">Working it out…</p>`;
   $("#qOut").prepend(card);
-  setTimeout(() => {
-    let a;
-    try { a = ask(q, { C, run, st }); } catch (e) { console.error(e); a = { title: "Something went wrong", html: `<p>${esc(e.message)}</p>`, follow: [], understood: "" }; }
-    card.innerHTML = `<p class="q">${esc(q)}${a.understood ? ` <span class="rd">· read as ${esc(a.understood)}</span>` : ""}</p><h4>${a.title}</h4>${a.html}` +
-      (a.follow.length ? `<div class="acts">${a.follow.map((f) => `<button type="button" data-ask="${esc(f)}">${esc(f)}</button>`).join("")}</div>` : "");
-  }, 20);
+  const local = (pre = "") => {
+    const a = localAnswer(q);
+    card.innerHTML = `<p class="q">${esc(q)}${a.understood ? ` <span class="rd">· read as ${esc(a.understood)}</span>` : ""}</p>${pre}<h4>${a.title}</h4>${a.html}` + followHtml(a.follow);
+  };
+  if (!$("#qClaude").checked) { setTimeout(() => local(), 20); return; }
+  claudeAvailable().then((ok) => {
+    if (!ok) { local(`<p class="muted small">Claude isn't set up on this site, so the built-in parser answered.</p>`); return; }
+    const steps = [];
+    const paint = () => { card.innerHTML = `<p class="q">${esc(q)} <span class="rd">· Claude</span></p><p class="muted small">Thinking…</p>${steps.length ? `<div class="steps"><ol>${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>` : ""}`; };
+    paint();
+    askClaude(q, () => ({ C, run, st }), { onStep: (s) => { steps.push(s); paint(); } }).then((r) => {
+      card.innerHTML = `<p class="q">${esc(q)} <span class="rd">· answered by Claude from the model's numbers</span></p>${markdown(r.text)}` +
+        (r.steps.length ? `<details class="steps"><summary>How Claude worked it out (${r.steps.length} model ${r.steps.length === 1 ? "run" : "runs"})</summary><ol>${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>` : "");
+    }).catch((e) => {
+      console.error(e);
+      local(`<p class="muted small">Claude couldn't answer (${esc(e.message)}), so the built-in parser answered.</p>`);
+    });
+  });
 }
 function bindQuery() {
+  claudeAvailable().then((ok) => { if (!ok) { $("#qClaude").checked = false; $("#qClaude").disabled = true; $("#qClaudeNote").textContent = "(not set up on this site)"; } });
   $("#qPresets").innerHTML = PRESETS.map((p) => `<button type="button" data-ask="${esc(p)}">${esc(p)}</button>`).join("");
   $("#qForm").addEventListener("submit", (e) => { e.preventDefault(); runQuery($("#qInput").value); });
   $("#qInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); runQuery($("#qInput").value); } });

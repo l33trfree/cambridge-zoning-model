@@ -194,7 +194,7 @@ export const DEFAULT_CITY = {
 };
 
 /** Resolve one parcel's inputs under a scenario. */
-function parcelSetup(C, i, ctx, sc) {
+export function parcelSetup(C, i, ctx, sc) {
   const zn = C.zones[C.zone[i]], r = ctx.rules[zn];
   if (!r || !r.res || !ctx.inc[i]) return null;
   const inCentral = ctx.centralMask[i] === 1;

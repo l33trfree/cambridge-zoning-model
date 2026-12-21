@@ -14,6 +14,7 @@ const cases = [
   ["why isn't 19 Camp Street viable?", { kind: "parcel", place: "19 Camp St" }],
   ["Is BA-2 viable for rentals vs condos?", { kind: "why", tenure: "both", place: "BA-2" }],
   ["How many units in 02139 under the baseline?", { kind: "summary", scen: "base", place: "zip 02139" }],
+  ["Do any of the 18 story buildings in Central Square pencil?", { kind: "why", place: "Central Square" }],
   ["hello", { kind: "help" }],
 ];
 let bad = 0;

@@ -70,10 +70,11 @@
 
     <section id="v-query" class="view" hidden>
       <h2 class="vh">Query the model</h2>
-      <p class="muted small">Ask about a neighborhood, zoning district, corridor, zip code or address: why parcels are or aren't viable for condos or rentals, how many units a place yields, how two places compare, or which places gain the most. Answers are worked out from the model's own numbers with the inputs in the sidebar; no AI service is involved.</p>
+      <p class="muted small">Ask about a neighborhood, zoning district, corridor, zip code or address: why parcels are or aren't viable for condos or rentals, how many units a place yields, how two places compare, or which places gain the most. With Claude on, Claude reads your question, runs the model's own tools (parcel searches, parcel pro formas and the built-in analyses) with the inputs in the sidebar, and writes the answer from their numbers. With it off, a built-in parser answers from the same numbers and no AI service is involved.</p>
       <form id="qForm" class="askform">
-        <textarea id="qInput" rows="2" placeholder="e.g. Why is North Cambridge not viable for rentals?" aria-label="Question"></textarea>
+        <textarea id="qInput" rows="2" placeholder="e.g. Do any of the 18-story sites in Central Square pencil?" aria-label="Question"></textarea>
         <button type="submit">Ask</button>
+        <label class="small" id="qClaudeWrap"><input type="checkbox" id="qClaude" checked> Answer with Claude <span class="muted" id="qClaudeNote"></span></label>
       </form>
       <div class="chips sugg" id="qPresets"></div>
       <div id="qOut" aria-live="polite"></div>

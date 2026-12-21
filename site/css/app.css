@@ -189,6 +189,7 @@ table.mini th:first-child,table.mini td:first-child{text-align:left}
 .answer h4{margin:0 0 8px;font-size:16px}
 .answer ul{padding-left:18px;margin:8px 0}.answer li{margin:5px 0;font-size:14px}
 .answer p{font-size:14px;margin:8px 0}
+.answer h5{margin:10px 0 4px;font-size:14px}.answer .steps{font-size:12px;color:var(--mut)}.answer .steps ol{margin:4px 0;padding-left:18px}.answer .steps li{font-size:12px;margin:2px 0}
 .answer details summary{cursor:pointer;font-size:13px;color:var(--mut)}
 .answer .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .answer .acts button{font-size:13px;min-height:34px;padding:4px 10px}
