@@ -88,7 +88,8 @@ export const SOFT_ITEMS = ["sDesign", "sCons", "sClose", "sCont"];
 export function devSoft(g) { return SOFT_ITEMS.reduce((a, k) => a + (g[k] || 0), 0); }
 /**
  * Share of the design / pre-construction (pre-development) cost per gsf a building of this size pays:
- * 100% up to g.preScaleLo gross sf, falling linearly to (1 - g.preScaleCut) at g.preScaleHi and above.
+ * 100% up to g.preScaleLo gross sf, falling linearly to (1 - g.preScaleCut) at g.preScaleHi and above, then a further
+ * g.preCut2 off, sliding in from g.preCut2Lo to g.preCut2Hi gross sf. Financing is not part of it.
  */
 /** Hard cost $/gsf taken off for size: 0 up to g.hardScaleLo gross sf, rising linearly to g.hardCut at g.hardScaleHi and above. */
 export function hardCutAt(g, gsf) {
@@ -101,8 +102,11 @@ export function preScale(g, gsf) {
   const lo = g.preScaleLo ?? 10000, hi = g.preScaleHi ?? 25000;
   // g.sDesignBig: the design / pre-con $/gsf at hi and above (sets the cut); otherwise g.preScaleCut
   const cut = g.sDesignBig != null && g.sDesign > 0 ? Math.max(0, 1 - g.sDesignBig / g.sDesign) : g.preScaleCut ?? 0;
-  if (!cut || !(gsf > lo)) return 1;
-  return gsf >= hi ? 1 - cut : 1 - cut * (gsf - lo) / (hi - lo);
+  const f1 = !cut || !(gsf > lo) ? 1 : gsf >= hi ? 1 - cut : 1 - cut * (gsf - lo) / (hi - lo);
+  // second cut for the largest buildings: a further g.preCut2 off, from g.preCut2Lo gsf to the full cut at g.preCut2Hi
+  const c2 = g.preCut2 || 0, lo2 = g.preCut2Lo ?? 25000, hi2 = g.preCut2Hi ?? 50000;
+  const f2 = !c2 || !(gsf > lo2) ? 1 : gsf >= hi2 || hi2 <= lo2 ? 1 - c2 : 1 - c2 * (gsf - lo2) / (hi2 - lo2);
+  return f1 * f2;
 }
 
 /** Construction months for a building of n units: bmSmall up to projSmall units, bmLarge from projLarge units, linear between. */
