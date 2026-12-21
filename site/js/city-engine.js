@@ -241,7 +241,7 @@ export function parcelSetup(C, i, ctx, sc) {
 const gCache = new Map();
 function districtG(ctx, lo, hi, lotThresh, iz, months = 0, pb = 0) {
   const mc = ctx.city.massCom || MASS_COM;
-  const key = `${ctx.gKey}|${mc.f1}|${mc.fb}|${mc.hard}|${mc.rent}|${mc.cap}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}|${pb}`;
+  const key = `${ctx.gKey}|${mc.f1}|${mc.fb}|${mc.hard}|${mc.rent}|${mc.cap}|${ctx.city.midHardPrem}|${ctx.city.hiHardPrem}|${ctx.city.limits?.towerPrem}|${lo}|${hi}|${lotThresh}|${iz}|${months}|${pb}|${ctx.hardMul ?? 1}`;
   let o = gCache.get(key);
   if (!o) {
     const g = { ...ctx.p.globals, storiesLo: lo, storiesHi: hi, lotThresh, izA: iz, izB: iz, izC: iz };
@@ -249,8 +249,10 @@ function districtG(ctx, lo, hi, lotThresh, iz, months = 0, pb = 0) {
     Object.assign(g, { comF1: mc.f1, comFb: mc.fb, comHard: mc.hard, comRent: mc.rent, comCap: mc.cap }); // planning-board path: a year after design (pbMonths) plus any extra months
     // each option pays the hard-cost premium for its own height
     const prem = (h) => (h > 6 ? ctx.city.hiHardPrem + (h > 12 ? (ctx.city.limits?.towerPrem ?? 0) : 0) : h >= 5 ? (ctx.city.midHardPrem ?? 30) : 0);
-    g.hard = ctx.p.globals.hard + prem(lo);
-    const gHi = { ...g, hard: ctx.p.globals.hard + prem(hi) };
+    // ctx.hardMul (Insights "what would it take"): scale the whole hard cost, height premiums included
+    const hm = ctx.hardMul ?? 1;
+    g.hard = (ctx.p.globals.hard + prem(lo)) * hm;
+    const gHi = { ...g, hard: (ctx.p.globals.hard + prem(hi)) * hm };
     o = { g, cp: E.costParams(g), cpHi: E.costParams(gHi) };
     if (gCache.size > 500) gCache.clear();
     gCache.set(key, o);
@@ -280,13 +282,11 @@ export function makeCtx(C, p, city, rules, scen, include) {
  * Query tab can look at condo and rental separately. opts.rentMul / opts.priceMul scale rents / sale prices,
  * opts.landMul the land cost. Returns null where the parcel is excluded or its district allows no housing.
  */
-export function evalParcel(C, ctx, sc, i, opts = {}) {
-  const su = parcelSetup(C, i, ctx, sc);
-  if (!su) return null;
-  const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months, su.pb);
+/** The lot inputs to the pro forma for parcel i: shape, land cost, prices and rents (scaled by opts), abatement uplifts. */
+function lotFor(C, ctx, su, g, i, opts = {}) {
   const z = ctx.p.zips[C.zip[i]] || ctx.p.zips["02139"];
   const up = su.abate ? ctx.ups : null;
-  const lot = {
+  return {
     w: C.w[i], d: C.d[i], area: C.area[i], liv: C.liv[i], land: C.av[i] * (1 + g.landPrem) * (opts.landMul ?? 1),
     pa: z.above * (opts.priceMul ?? 1), pb: z.below * (opts.priceMul ?? 1), rent: z.rent * (opts.rentMul ?? 1),
     upLo: up && su.who !== "iz" ? up.lo : 1, upHi: up && su.who !== "noniz" ? up.hi : 1,
@@ -295,6 +295,13 @@ export function evalParcel(C, ctx, sc, i, opts = {}) {
     // abatement covers only the tax on value above today's assessment (E.abUp); null = the whole bill
     abAv: ctx.city.abatement.aboveExisting === false ? null : C.av[i] * (opts.landMul ?? 1),
   };
+}
+
+export function evalParcel(C, ctx, sc, i, opts = {}) {
+  const su = parcelSetup(C, i, ctx, sc);
+  if (!su) return null;
+  const { g, cp, cpHi } = districtG(ctx, su.lo, su.hi, su.lotThresh, su.iz, su.months, su.pb);
+  const lot = lotFor(C, ctx, su, g, i, opts);
   const pf0 = E.proForma(lot, su.env, g, { cp, cpHi, sHi: su.sHi });
   const tries = [{ h: su.hi, g, cp, cpHi, pf: pf0 }];
   let c = pf0.cases.A, viaPud = 0;
@@ -321,6 +328,86 @@ export function evalParcel(C, ctx, sc, i, opts = {}) {
     }
   }
   return { su, lot, g, c, viaPud, tries };
+}
+
+/**
+ * The taller building on parcel i under scenario sc: the option built to the full height its rules allow (district,
+ * PUD special permit or Central Square upzoning), with no lower option to fall back on. Returns null for excluded
+ * parcels. condo / rental are that building as condos and as a rental; pick is the one the tenure rule takes.
+ * fits = 0 where the lot is below the minimum for the taller option or has no footprint for it.
+ * opts as for evalParcel (priceMul, rentMul, landMul); construction cost scales with ctx.hardMul.
+ */
+export function tallOption(C, ctx, sc, i, opts = {}) {
+  const su = parcelSetup(C, i, ctx, sc);
+  if (!su) return null;
+  const special = su.pud && su.pud.hi > su.hi;
+  const H = special ? su.pud.hi : su.hi;
+  const d = special ? districtG(ctx, su.lo, H, su.pud.upz ? su.lotThresh : 0, su.iz, su.pud.months, su.pud.pb) : districtG(ctx, su.lo, H, su.lotThresh, su.iz, su.months, su.pb);
+  const g = d.g, lot = lotFor(C, ctx, su, g, i, opts);
+  const pf = E.proForma(lot, su.env, g, { cp: d.cp, cpHi: d.cpHi, sHi: su.sHi });
+  const fits = pf.hi.gsf > 0 ? 1 : 0;
+  const cReq = E.reqPoc(pf.hi.cost, g), r6 = pf.rental.A.r6;
+  const condo = { tenure: "condo", units: pf.hi.units, poc: pf.condo.A.poc6, req: cReq, cost: pf.hi.cost, viable: fits && pf.condo.A.poc6 >= cReq ? 1 : 0 };
+  const rental = { tenure: "rental", units: pf.rhi.units, poc: r6.poc, req: g.rentTest === 1 ? null : E.reqPoc(r6.cost, g, g.rentHurdle), cost: r6.cost, viable: fits && pf.rhi.gsf > 0 && r6.pass ? 1 : 0 };
+  const t = g.tenure;
+  const pick = t === "rental" ? rental : t === "condo" ? condo : t === "best" ? ((rental.viable && !condo.viable) || (rental.viable === condo.viable && rental.poc > condo.poc) ? rental : condo)
+    : pf.hi.units > (g.rentalOver ?? 20) ? rental : condo;
+  return { H, via: special ? (su.pud.upz ? "upz" : "pud") : "district", base: su.hi, fits, condo, rental, pick, lotThresh: special && !su.pud.upz ? 0 : su.lotThresh };
+}
+
+const medianOf = (a) => { if (!a.length) return NaN; const v = Float64Array.from(a).sort(), m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+/** Bisect for the edge where ok(m) turns true; up = true searches for the smallest m in (lo, hi], else the largest in [lo, hi). */
+function edge(ok, lo, hi, up) {
+  if (!ok(up ? hi : lo)) return null;
+  for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (ok(m) === up) hi = m; else lo = m; }
+  return up ? hi : lo;
+}
+/**
+ * What the taller building on parcel i needs to pencil: price = the multiplier on sale prices and rents together (up to 3),
+ * land = the largest share of today's land cost it can carry (0 = even free land isn't enough -> null),
+ * hard = the largest share of today's construction cost (down to 40%). null where no such change in range works.
+ */
+export function tallNeeds(C, ctx, sc, i) {
+  const ok = (opts, c = ctx) => !!tallOption(C, c, sc, i, opts)?.pick.viable;
+  const hctx = new Map();
+  const withHard = (m) => { if (!hctx.has(m)) hctx.set(m, { ...ctx, hardMul: m }); return hctx.get(m); };
+  return {
+    price: edge((m) => ok({ priceMul: m, rentMul: m }), 1, 3, true),
+    land: edge((m) => ok({ landMul: m }), 0, 1, false),
+    hard: edge((m) => ok({}, withHard(m)), 0.4, 1, false),
+  };
+}
+/**
+ * The taller buildings in an area (test(i) picks its parcels) under scenario sc: parcels whose rules allow at least
+ * minStories, grouped by that height, with how many pencil at full height and what the rest would need.
+ * ev (evalCity output for sc) says what the model builds instead.
+ */
+export function tallStudy(C, ctx, sc, ev, test, minStories = 7) {
+  const groups = new Map();
+  for (let i = 0; i < C.n; i++) {
+    if (!test(i) || !ctx.inc[i]) continue;
+    const o = tallOption(C, ctx, sc, i);
+    if (!o || o.H < minStories) continue;
+    if (!groups.has(o.H)) groups.set(o.H, { H: o.H, via: o.via, n: 0, fits: 0, pencils: 0, units: 0, insteadViable: 0, insteadStories: [], poc: [], req: [], rental: 0, price: [], land: [], hard: [], neverPrice: 0, freeLandFails: 0, hardFails: 0, p10: 0, p25: 0, rows: [] });
+    const G = groups.get(o.H);
+    G.n++;
+    if (!o.fits) continue;
+    G.fits++;
+    if (o.pick.tenure === "rental") G.rental++;
+    G.poc.push(o.pick.poc); if (o.pick.req != null) G.req.push(o.pick.req);
+    const row = { i, units: o.pick.units, tenure: o.pick.tenure, poc: o.pick.poc, req: o.pick.req, viable: o.pick.viable, built: ev.viable[i] ? ev.stories[i] : 0 };
+    if (ev.viable[i] && ev.stories[i] < o.H) { G.insteadViable++; G.insteadStories.push(ev.stories[i]); }
+    if (o.pick.viable) { G.pencils++; G.units += o.pick.units; G.rows.push(row); continue; }
+    const nd = tallNeeds(C, ctx, sc, i);
+    Object.assign(row, nd);
+    if (nd.price == null) G.neverPrice++; else { G.price.push(nd.price); if (nd.price <= 1.1) G.p10++; if (nd.price <= 1.25) G.p25++; }
+    if (nd.land == null) G.freeLandFails++; else G.land.push(nd.land);
+    if (nd.hard == null) G.hardFails++; else G.hard.push(nd.hard);
+    G.rows.push(row);
+  }
+  return [...groups.values()].sort((a, b) => b.H - a.H).map((G) => ({
+    ...G, medPoc: medianOf(G.poc), medReq: medianOf(G.req), medPrice: medianOf(G.price), medLand: medianOf(G.land), medHard: medianOf(G.hard), medInstead: medianOf(G.insteadStories),
+  }));
 }
 
 /** Evaluate every parcel under one scenario. */

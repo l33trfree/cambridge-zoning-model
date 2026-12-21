@@ -280,8 +280,49 @@ function renderInsights() {
   lineChart($("#insAbChart"), { series: S, height: 260, yFmt: (v) => fmt.pct(v, 1), xFmt: (v, t) => t ? `${v}-year abatement` : Number.isInteger(v) ? String(v) : "", xLabel: "years of full abatement", marks: [{ x: a.full, label: "current setting" }] });
   $("#insAbTable").innerHTML = `<thead><tr><th>Years</th><th>Abatement worth (% of value)</th><th>Condo IZ covered</th><th>Rental IZ covered</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.y}</td><td>${fmt.pct(r.v, 1)}</td><td>${fmt.pct(r.condo, 1)}</td><td>${fmt.pct(r.rental, 1)}</td></tr>`).join("")}</tbody>`;
   renderMechanisms(g, rentPsf, a);
+  renderTall();
   $("#insAbNote").textContent = `The share of units that could be inclusionary before the project is worse off than with no abatement and no inclusionary units. Full abatement for each length, no phase-out, at ${a.rate.toFixed(2)} per $1,000 of value, a ${fmt.pct(a.disc, 0)} discount rate and ${fmt.pct(a.growth || 0, 0)} yearly tax growth. Condos lose ${fmt.pct(g.izDisc, 0)} of sale price on each inclusionary unit; rentals use 02139 rents. These are whole-bill figures: with the abatement limited to value above today's assessment, a typical redevelopment keeps about 95% of them.`;
 }
+// ------------------------------------------------------------------ taller buildings in Central Square and Alewife
+const TALL_MIN = 7; // "taller" = 7+ stories, where the high-rise cost premium starts
+const TALL_VIA = { upz: "Central Square upzoning", pud: "special permit", district: "district rules" };
+function tallAreas() {
+  const cen = C.overlays.indexOf(CE.CENTRAL), ali = new Set(CE.CORRIDOR_AREAS.alewife.overlays.map((n) => C.overlays.indexOf(n)).filter((j) => j >= 0));
+  return [
+    { name: "Central Square", test: (i) => C.ov[i].includes(cen) && !run.off[i] },
+    { name: "Alewife", test: (i) => C.ov[i].some((j) => ali.has(j)) && !run.off[i] },
+  ];
+}
+function renderTall() {
+  if (!run) { $("#insTall").innerHTML = ""; return; }
+  const pctUp = (m) => (isNaN(m) ? "–" : `+${fmt.pct(m - 1, 0)}`), pctDown = (m) => (isNaN(m) ? "–" : fmt.pct(1 - m, 0));
+  const rows = [], sum = [];
+  for (const A of tallAreas()) {
+    const per = CE.SCEN_KEYS.map((k) => ({ k, groups: CE.tallStudy(C, run.ctx, st.scen[k], run.ev[k], A.test, TALL_MIN) }));
+    for (const { k, groups } of per) for (const G of groups) rows.push({ A, k, G });
+    // one-paragraph answer for the header scenario
+    const H = per.find((x) => x.k === st.mapK).groups;
+    if (!H.length) { sum.push(`<p><b>${A.name}</b>, ${esc(st.scen[st.mapK].short)}: no parcel is allowed ${TALL_MIN} stories or more.</p>`); continue; }
+    sum.push(`<p><b>${A.name}</b>, ${esc(st.scen[st.mapK].short)}: ${H.map((G) => {
+      const nv = G.fits - G.pencils;
+      const needs = nv ? `The ${fmt.int(nv)} that don't would typically need ${[
+        !isNaN(G.medPrice) && `prices and rents ${pctUp(G.medPrice)}`,
+        !isNaN(G.medHard) && `construction ${pctDown(G.medHard)} cheaper`,
+        G.land.length > nv / 2 && !isNaN(G.medLand) ? `land ${pctDown(G.medLand)} cheaper` : null,
+      ].filter(Boolean).join(", or ")}${G.freeLandFails > nv / 2 ? `; ${fmt.int(G.freeLandFails)} wouldn't pencil even on free land, so land price isn't what holds them back` : ""}.` : "";
+      return `<b>${fmt.int(G.pencils)} of ${fmt.int(G.fits)}</b> sites allowed ${G.H} stories (by ${TALL_VIA[G.via]}) pencil at that height${G.n > G.fits ? ` (another ${fmt.int(G.n - G.fits)} ${G.n - G.fits === 1 ? "is" : "are"} too small for it)` : ""}, at a typical ${fmt.pct(G.medPoc, 1)} profit on cost against ${fmt.pct(G.medReq, 1)} needed. ${G.insteadViable ? `${fmt.int(G.insteadViable)} pencil at a lower height instead (typically ${G.medInstead} stories). ` : ""}${needs}`;
+    }).join(" ")}</p>`);
+  }
+  $("#insTallSum").innerHTML = sum.join("");
+  $("#insTall").innerHTML = `<thead><tr><th>Area, height allowed</th><th>Scenario</th><th>Sites allowed it (lot big enough)</th><th>Pencil at that height</th><th>Profit on cost, typical (needed)</th><th>Pencil lower instead</th><th>Prices and rents needed (typical)</th><th>Pencil at +10% / +25%</th><th>Construction cost cut needed (typical)</th><th>Land cost cut needed (typical)</th></tr></thead><tbody>${rows.map(({ A, k, G }) => {
+    const nv = G.fits - G.pencils;
+    return `<tr${k === st.mapK ? ' class="hl"' : ""}><td>${A.name}, ${G.H} stories <small>(${TALL_VIA[G.via]})</small></td><td>${esc(st.scen[k].short)}</td><td>${fmt.int(G.n)} (${fmt.int(G.fits)})</td><td><b>${fmt.int(G.pencils)}</b>${G.pencils ? ` <small>${fmt.int(G.units)} units</small>` : ""}</td><td>${fmt.pct(G.medPoc, 1)} (${fmt.pct(G.medReq, 1)})</td><td>${fmt.int(G.insteadViable)}${G.insteadViable ? ` <small>typ. ${G.medInstead} st</small>` : ""}</td>
+      <td>${nv ? pctUp(G.medPrice) : "–"}${G.neverPrice ? ` <small>${fmt.int(G.neverPrice)} not even at triple</small>` : ""}</td><td>${nv ? `${fmt.int(G.pencils + G.p10)} / ${fmt.int(G.pencils + G.p25)}` : "–"}</td>
+      <td>${nv ? pctDown(G.medHard) : "–"}${G.hardFails ? ` <small>${fmt.int(G.hardFails)} not even at 60% off</small>` : ""}</td><td>${nv ? (G.land.length ? pctDown(G.medLand) : "–") : "–"}${G.freeLandFails ? ` <small>${fmt.int(G.freeLandFails)} not even on free land</small>` : ""}</td></tr>`;
+  }).join("") || `<tr><td colspan="10">No parcel in these areas is allowed ${TALL_MIN} stories or more under any scenario.</td></tr>`}</tbody>`;
+  $("#insTallNote").textContent = `Taller means ${TALL_MIN} stories or more, where the high-rise construction premium starts. Central Square is the Central Square overlay (its heights come from each scenario's Central Square option); Alewife is the AOD-5, AOD-6 and AOD-Q overlays (the special-permit height on sites of at least the minimum size, on the Overlays and PUDs tab). Each site is tested as the building at its full allowed height with no lower option to fall back on, as condos or a rental by the header's tenure rule (most are rentals: over ${fmt.int(run.ctx.p.globals.rentalOver ?? 20)} units). "Pencil lower instead" counts sites where the model builds a shorter building that does pencil. The last four columns cover the sites that don't pencil at full height, one change at a time, typical (median) of those a change within range rescues: sale prices and rents together (up to triple), the whole construction cost including the height premiums (down to 60% off), and the land cost (assessed value plus the land premium, down to free). Biggest sites switched off on the Scenarios tab are left out. The header scenario's rows are highlighted.`;
+}
+
 const LOAN_FUND_RATE = 0.05;
 const PERMIT_CUT = 4, PB_CUT = 6; // faster permitting: 6 → 2 months without the Planning Board, 12 → 6 with it
 function renderMechanisms(g, rentPsf, a) {

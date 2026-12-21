@@ -321,3 +321,4 @@ html.framed .pagenav{display:none}
 .pagenav a[aria-current=page]{background:var(--lime);color:var(--hdsel,#00463c);font-weight:600}
 .pagenav a:not([aria-current=page]):hover{background:rgba(255,255,255,.15)}
 .app[hidden],header.top[hidden],#cityView[hidden]{display:none !important}
+.data tr.hl td{background:color-mix(in srgb,var(--coral) 9%,transparent)}
