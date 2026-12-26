@@ -1,12 +1,13 @@
 // Vercel serverless function: collect feedback, and list it only for the owner.
 //   POST /api/feedback            body: {kind, area, message, name, email, inputs, website}  -> {ok}
-//   GET  /api/feedback            header x-feedback-password                                   -> {items}
+//   GET  /api/feedback            header x-feedback-password                                   -> {items, failedLogins}
 //   DELETE /api/feedback?id=...   header x-feedback-password                                   -> {ok}
 // Storage: Upstash Redis over REST (add "Upstash for Redis" from the Vercel Marketplace; it sets
 // KV_REST_API_URL / KV_REST_API_TOKEN or UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN).
 // Password: FEEDBACK_PASSWORD env var if set; otherwise checked against the salted scrypt hash below.
 // The password itself is never stored in this (public) repository.
 import { scryptSync, timingSafeEqual, randomUUID, createHash } from "node:crypto";
+import { listFailures, recordFailure } from "./_failed-logins.js";
 
 const SALT = "077a677ab303081ef466215eb0b5d2ec";
 const HASH = "22751f4fbd7c4eb5f42a439420218a759b6c0654acb558b0da4ea125a3ebecb7";
@@ -79,9 +80,13 @@ export default async function handler(req, res, deps = {}) {
       return send(res, 200, { ok: true });
     }
     if (req.method === "GET" || req.method === "DELETE") {
-      if (!passwordOk(req.headers["x-feedback-password"])) { await sleep(800); return send(res, 401, { error: "Wrong password." }); }
+      const pw = req.headers["x-feedback-password"];
+      if (!passwordOk(pw)) {
+        if (pw) await recordFailure(req, String(pw), { kv, secret: kvToken(), fetchImpl });
+        await sleep(800); return send(res, 401, { error: "Wrong password." });
+      }
       const raw = (await kv(["LRANGE", KEY, "0", String(MAX_ITEMS - 1)])) || [];
-      if (req.method === "GET") return send(res, 200, { items: raw.map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean) });
+      if (req.method === "GET") return send(res, 200, { items: raw.map((s) => { try { return JSON.parse(s); } catch { return null; } }).filter(Boolean), failedLogins: (await listFailures(kv, kvToken())).slice(0, 500) });
       const id = new URL(req.url, "http://x").searchParams.get("id");
       const hit = raw.find((s) => { try { return JSON.parse(s).id === id; } catch { return false; } });
       if (hit) await kv(["LREM", KEY, "1", hit]);

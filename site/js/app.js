@@ -472,7 +472,10 @@ function renderFeedback() {
           ${ch.length ? `<details><summary class="small">${ch.length} changed input${ch.length > 1 ? "s" : ""}</summary><table class="mini">${ch.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v.default))} → <b>${esc(String(v.value))}</b></td></tr>`).join("")}</table></details>` : ""}
           <div class="acts"><button type="button" data-fbdel="${esc(it.id)}">Delete</button></div></article>`;
       }).join("");
-    } catch (e) { st.textContent = /Failed to fetch|NetworkError/.test(e.message) ? "Can't reach the feedback service from this copy of the site." : e.message; $("#fbList").innerHTML = ""; }
+      const fails = j.failedLogins || [];
+      $("#fbFails").innerHTML = `<details><summary>Failed logins (${fails.length})</summary>${fails.length ? `<div style="overflow-x:auto"><table class="mini"><tr><th>When</th><th>Password tried</th><th>Action</th><th>From</th></tr>${fails.map((f) =>
+        `<tr><td>${esc(new Date(f.at).toLocaleString())}</td><td>${f.tried ? `<details><summary>Show</summary><code>${esc(f.tried)}</code></details>` : "Not readable"}</td><td>${esc(f.action)}</td><td>${esc([f.ip, f.place].filter(Boolean).join(" · "))}<br><span class="muted small">${esc(f.device)}</span></td></tr>`).join("")}</table></div>` : "<p class=\"small\">None yet.</p>"}</details>`;
+    } catch (e) { $("#fbFails").innerHTML = ""; st.textContent = /Failed to fetch|NetworkError/.test(e.message) ? "Can't reach the feedback service from this copy of the site." : e.message; $("#fbList").innerHTML = ""; }
   };
   $("#fbLogin").addEventListener("submit", (ev) => { ev.preventDefault(); pw = $("#fbPw").value; load(); });
   $("#fbList").addEventListener("click", async (ev) => {

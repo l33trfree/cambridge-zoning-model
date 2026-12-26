@@ -76,6 +76,8 @@ The Feedback tab posts to `api/feedback.js`, a Vercel serverless function. It ne
 
 Submissions are listed only to someone who enters the owner password on the Feedback tab. The password is never stored in this repository (only a salted scrypt hash). To change it, set a `FEEDBACK_PASSWORD` environment variable in Vercel; it takes precedence over the built-in hash.
 
+Wrong owner passwords are logged in the same store (password typed, encrypted; IP address, place, device, time) and shown to the owner on the Feedback tab. To get an email when there are 5 or more in 24 hours (at most one a day), set `RESEND_API_KEY` (from resend.com) and `LOGIN_ALERT_EMAIL` in Vercel. Optional: `EMAIL_FROM`; the default sender only reaches the Resend account's own address.
+
 ## Claude answers on the Query tab (Vercel)
 
 The citywide Query tab can answer with Claude. `api/ask.js` holds the key and calls Claude (Opus 5.5) with a fixed system prompt and four tools; the tools (`site/js/city-claude.js`) run in the visitor's browser against the model with the sidebar inputs, so every number in an answer comes from the model. The tools are: the current inputs, a parcel search (by neighborhood, district, overlay, zip, allowed or built height, viability), one parcel at every height, and the built-in question answerer. Each answer lists the model runs Claude made.
