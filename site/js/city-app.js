@@ -848,7 +848,7 @@ function proFormaTable(i) {
     ${sec("Result")}
     ${row("Profit", (o) => u(o.c.profit))}
     ${row("Profit on cost", (o) => fmt.pct(o.c.poc, 1), "tot")}
-    ${row("Yield on cost", rOnly((o) => fmt.pct(o.ro.yoc, 2)))}
+    ${row("Yield on cost (before equity return)", rOnly((o) => fmt.pct(o.ro.yoc, 2)))}
     ${row("Passes the test", (o) => (o.c.viable ? "<b>Yes</b>" : "No"), "tot")}
     </tbody></table></div>
     <p class="small muted">Test: ${[...new Set(cols.filter(Boolean).map((o) => `${o.rental ? "rentals" : "condos"}, ${testOf(o).replace(/^P/, "p")}`))].map(esc).join("; ")}. Profit is after interest, fees and the equity return.</p>${note}`;

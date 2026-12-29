@@ -270,12 +270,17 @@ export function rentalOption(b, lot, g, iz, cp, up = 1) {
   const ro = rentOps(g, egi, b.units), comNoi = (b.comGsf || 0) * (g.comRent || 0); // commercial rent is triple net
   const { opex, tax } = ro, noi = ro.noi + comNoi, value = ro.value + (comNoi ? comNoi / g.comCap : 0);
   const rev = value * (1 - g.rentSaleCost) * abUp(up, value, lot);
-  let cost = totalCost(lot.land, b.gsf, b.units, cp, b.comShare || 0);
-  if (g.rentEqSoftOnly && cp.itemized && b.gsf > 0) { const c = cp.at(b.units, b.gsf, b.comShare || 0); cost += -lot.land * c.land.eq - b.gsf * c.build.eq + b.gsf * c.eqSoft; }
+  let cost = totalCost(lot.land, b.gsf, b.units, cp, b.comShare || 0), eqCost = 0; // eqCost: the equity return inside cost
+  if (cp.itemized && b.gsf > 0) {
+    const c = cp.at(b.units, b.gsf, b.comShare || 0);
+    eqCost = lot.land * c.land.eq + b.gsf * c.build.eq;
+    if (g.rentEqSoftOnly) { cost += b.gsf * c.eqSoft - eqCost; eqCost = b.gsf * c.eqSoft; }
+  }
   const poc = b.gsf > 0 ? (rev - cost) / cost : -1;
-  const yoc = b.gsf > 0 ? noi / cost : -1;
+  // yield on cost leaves out the equity return: total cost still includes it (and so does profit on cost)
+  const yoc = b.gsf > 0 ? noi / (cost - eqCost) : -1;
   const pass = b.gsf > 0 && (g.rentTest === 1 ? yoc >= g.capRate + g.yocSpread : poc >= reqPoc(cost, g, g.rentHurdle));
-  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, tax, comNoi, noi, value, rev, cost, profit: rev - cost, poc, yoc, pass };
+  return { rentPsf, gprMkt, izLoss, gpr, vac, egi, opex, tax, comNoi, noi, value, rev, cost, eqCost, profit: rev - cost, poc, yoc, pass };
 }
 
 /**
