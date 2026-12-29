@@ -934,7 +934,7 @@ function renderArchetypes() {
         ${costRows(rrow, e, "ropt")}
         ${rrow("Profit", (o) => fmt.usd(o.profit))}
         ${rrow("Profit on cost", (o) => fmt.pct(o.poc, 1), "hd")}
-        ${rrow("Yield on cost", (o) => fmt.pct(o.yoc, 2))}
+        ${rrow("Yield on cost (before equity return)", (o) => fmt.pct(o.yoc, 2))}
         ${rrow(p.globals.rentTest === 1 ? `YoC ≥ ${fmt.pct(p.globals.capRate + p.globals.yocSpread, 2)}` : esc(E.testLabel(p.globals, p.globals.rentHurdle)), verdict)}
         ${rrow("Residual land value", (o) => fmt.usd(o.rlv))}
       </table>
